@@ -1,0 +1,5 @@
+.nuvem
+*.txt
+.claude/
+_teste/
+node_modules/

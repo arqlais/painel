@@ -1,0 +1,300 @@
+{
+ "atualizado": "2026-12-18T12:58:01.785Z",
+ "api": "",
+ "avaliacoes": [
+  {
+   "id": "a001",
+   "nome": "Ana",
+   "nota": 5,
+   "texto": "Lindo! Sem contar o atendimento, e a embalagem! loja top!",
+   "produto": "https://storelolita.com.br/produtos/macaquinho-baby-justo-nude-rose-ref-544/",
+   "peca": "macaquinho-baby-justo-nude-rose-ref-544",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a002",
+   "nome": "Sofia",
+   "nota": 5,
+   "texto": "Amei! Vestido muito bem! E tem bojo, Mara!",
+   "produto": "",
+   "peca": "",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a003",
+   "nome": "Erica",
+   "nota": 5,
+   "texto": "A loja mais perfeita da vida… Serasa está atrás de mim por causa dessa loja! Kkkkkk",
+   "produto": "https://storelolita.com.br/produtos/vestido-tropical-ref-73564/",
+   "peca": "vestido-tropical-ref-73564",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a004",
+   "nome": "Sofia",
+   "nota": 5,
+   "texto": "Lindo, tecido perfeito! Cor tudoooo! comprem sem medo.",
+   "produto": "https://storelolita.com.br/produtos/vestido-baby-nude-ref-593/",
+   "peca": "vestido-baby-nude-ref-593",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a005",
+   "nome": "Giselia",
+   "nota": 5,
+   "texto": "Apaixonada nessa saia além de linda veste super bem ❤️ minha loja preferida 😍",
+   "produto": "https://storelolita.com.br/produtos/short-saia-thaina-nude-ref-4591/",
+   "peca": "short-saia-thaina-nude-ref-4591",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a006",
+   "nome": "Giselia",
+   "nota": 5,
+   "texto": "Surreal de lindo super amei ❤️",
+   "produto": "https://storelolita.com.br/produtos/cropped-solan-ref-730-lilas1/",
+   "peca": "cropped-solan-ref-730-lilas1",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a007",
+   "nome": "Giselia",
+   "nota": 5,
+   "texto": "Super fofo amei 😍",
+   "produto": "https://storelolita.com.br/produtos/cropped-lacinho-off-white-ref-571/",
+   "peca": "cropped-lacinho-off-white-ref-571",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a008",
+   "nome": "Lohanna",
+   "nota": 5,
+   "texto": "Tecido ótimo, chegou super rápido",
+   "produto": "https://storelolita.com.br/produtos/vestido-loren-pink-ref-245/",
+   "peca": "vestido-loren-pink-ref-245",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a009",
+   "nome": "Marina",
+   "nota": 5,
+   "texto": "Amo esse modelo de vestido",
+   "produto": "",
+   "peca": "",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00a",
+   "nome": "Mirian",
+   "nota": 5,
+   "texto": "Produto MARAVILHOSO, modela muito o corpo. Tenho um preto e é liiindo 😍",
+   "produto": "https://storelolita.com.br/produtos/vestido-decote-reto-pink-escuro-ref-974/",
+   "peca": "vestido-decote-reto-pink-escuro-ref-974",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00b",
+   "nome": "Gabriela",
+   "nota": 5,
+   "texto": "Vestido perfeito!!! Amo o meu e uso pra todo lugar",
+   "produto": "https://storelolita.com.br/produtos/vestido-fernanda-vermelho-ref-7356/",
+   "peca": "vestido-fernanda-vermelho-ref-7356",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00c",
+   "nome": "Vanessa",
+   "nota": 5,
+   "texto": "Ganhei MIMO!",
+   "produto": "https://storelolita.com.br/produtos/body-luka-vermelho-ref-1056/",
+   "peca": "body-luka-vermelho-ref-1056",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00d",
+   "nome": "Helena",
+   "nota": 5,
+   "texto": "vestido perfeito! tecido lindo",
+   "produto": "https://storelolita.com.br/produtos/vestido-aurora-tricot-modal-preto-ref-1409/",
+   "peca": "vestido-aurora-tricot-modal-preto-ref-1409",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00e",
+   "nome": "Andressa",
+   "nota": 5,
+   "texto": "eu amei, tecido lindo e veste muito bem, chegou rápido e bem embalado.",
+   "produto": "https://storelolita.com.br/produtos/vestido-samanta-fucsia-ref-152/",
+   "peca": "vestido-samanta-fucsia-ref-152",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00f",
+   "nome": "Samira",
+   "nota": 5,
+   "texto": "Perfeita, combina com td",
+   "produto": "https://storelolita.com.br/produtos/saia-super-midi-trico-nude-ref-0510-1ordu/",
+   "peca": "saia-super-midi-trico-nude-ref-0510-1ordu",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00g",
+   "nome": "Natália",
+   "nota": 5,
+   "texto": "Macaquinho Siss",
+   "produto": "https://storelolita.com.br/produtos/macaquinho-trend-amarelo-ref-26/",
+   "peca": "macaquinho-trend-amarelo-ref-26",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00h",
+   "nome": "Amanda",
+   "nota": 5,
+   "texto": "Blue, lindo!!",
+   "produto": "https://storelolita.com.br/produtos/vestido-lavine-preto-off-ref-7896/",
+   "peca": "vestido-lavine-preto-off-ref-7896",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  },
+  {
+   "id": "a00i",
+   "nome": "Gabriele",
+   "nota": 5,
+   "texto": "Biquíni Lindo!",
+   "produto": "https://storelolita.com.br/produtos/biquini-retro-verde-ref-21224/",
+   "peca": "biquini-retro-verde-ref-21224",
+   "tamanho": "",
+   "foto": "",
+   "home": true
+  }
+ ],
+ "perguntas": [],
+ "videos": [
+  {
+   "id": "v01",
+   "titulo": "tricot ursinho rosa",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/ursinho-rosa.webp"
+  },
+  {
+   "id": "v02",
+   "titulo": "tricot listrado",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/listrado-rosa.webp"
+  },
+  {
+   "id": "v03",
+   "titulo": "conjunto tricot rosa",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/conjunto-rosa.webp"
+  },
+  {
+   "id": "v04",
+   "titulo": "conjunto tricot marrom",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/conjunto-marrom.webp"
+  },
+  {
+   "id": "v05",
+   "titulo": "tricot ombro a ombro",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/ombro-a-ombro-preto.webp"
+  },
+  {
+   "id": "v06",
+   "titulo": "tricot marrom",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/tricot-marrom.webp"
+  },
+  {
+   "id": "v07",
+   "titulo": "tricot off white",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/tricot-off-white.webp"
+  },
+  {
+   "id": "v08",
+   "titulo": "colete tricot preto",
+   "link": "https://storelolita.com.br/tricot/",
+   "cta": "ver tricots",
+   "video": "",
+   "capa": "videos/colete-preto.webp"
+  }
+ ],
+ "look": {
+  "ativo": true,
+  "kicker": "gire o look",
+  "titulo": "veja a peça de todos os ângulos",
+  "botao": "ver coleção",
+  "link": "https://storelolita.com.br/conjuntos/",
+  "velocidade": 1000,
+  "celulas": [
+   {
+    "fotos": [
+     "looks/short-oncinha-1.jpg",
+     "looks/short-oncinha-2.jpg"
+    ]
+   },
+   {
+    "fotos": [
+     "looks/conjunto-amarelo-1.jpg",
+     "looks/conjunto-amarelo-2.jpg"
+    ]
+   },
+   {
+    "fotos": [
+     "looks/conjunto-preto-1.jpg",
+     "looks/conjunto-preto-2.jpg"
+    ]
+   }
+  ]
+ },
+ "ocultar": []
+}

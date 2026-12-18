@@ -1,0 +1,988 @@
+/**
+ * Painel Lolita Store · motor no Google
+ *
+ * Fica dentro de uma Planilha Google da loja (Extensões > Apps Script).
+ * - Guarda avaliações, perguntas e vídeos na planilha (é o "banco de dados").
+ * - Recebe o que as clientes mandam pelo site (fica "pendente" até a loja aprovar).
+ * - Atende o painel (painel.storelolita.com.br). Para entrar, a dona digita o e-mail dela e recebe um código de 6 números.
+ * - Publica só o que foi aprovado no arquivo dados.json do GitHub, que o site lê.
+ *
+ * Nada aqui precisa ser editado: a configuração é feita pelo menu "painel lolita" da planilha.
+ */
+
+var ABAS = {
+  avaliacoes: ['id', 'status', 'data', 'nome', 'email', 'nota', 'texto', 'produto_nome', 'produto_link', 'tamanho', 'foto', 'home', 'foto_pendente', 'caimento', 'verificada', 'pedido'],
+  perguntas: ['id', 'status', 'data', 'nome', 'email', 'produto_nome', 'produto_link', 'pergunta', 'resposta', 'todas'],
+  videos: ['id', 'ativo', 'ordem', 'titulo', 'link', 'cta', 'video', 'capa'],
+  site: ['chave', 'valor'],
+  pedidos: ['token', 'pedido', 'numero', 'email', 'nome', 'produto_id', 'produto_nome', 'produto_link', 'foto', 'visto_em', 'enviado_em', 'avaliou'],
+  campanhas: ['id', 'data', 'assunto', 'dados', 'total', 'enviados'],
+  descadastros: ['email', 'data'],
+  carrinhos: ['id', 'email', 'nome', 'link', 'produtos', 'total', 'criado', 'envio1', 'envio2', 'status'],
+  clientes: ['email', 'nome', 'ultima_compra', 'marketing', 'criado', 'boasvindas_em', 'volta_em']
+};
+var LOJA = 'https://storelolita.com.br';
+var MAX_PENDENTES_HORA = 40;
+
+/* ---------------------------------------------------------------- menu */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('painel lolita')
+    .addItem('1. configurar', 'configurar')
+    .addItem('quem pode entrar no painel', 'trocarDonos')
+    .addItem('sair do painel em todos os aparelhos', 'sairTodos')
+    .addItem('ligar com a nuvemshop', 'ligarNuvemshop')
+    .addItem('publicar no site agora', 'publicarManual')
+    .addItem('ver o link deste motor', 'mostrarLink')
+    .addToUi();
+}
+
+function configurar() {
+  var ui = SpreadsheetApp.getUi();
+  var p = PropertiesService.getScriptProperties();
+  criarAbas_();
+  var dono = Session.getEffectiveUser().getEmail();
+  if (!p.getProperty('EMAILS')) p.setProperty('EMAILS', dono);
+  var perguntas = [
+    ['API', 'cole o link do app da web (o que termina em /exec)', /^https:\/\/script\.google\.com\/.+\/exec$/],
+    ['DONOS', 'e-mail de quem pode entrar no painel (pode ser hotmail, gmail…; para mais de um, separe por vírgula)', /@/],
+    ['GITHUB_REPO', 'repositório do GitHub (ex.: storelolita/painel)', /^[\w.-]+\/[\w.-]+$/],
+    ['GITHUB_TOKEN', 'chave do GitHub (o código que começa com github_pat_)', /^(github_pat_|ghp_)/]
+  ];
+  for (var i = 0; i < perguntas.length; i++) {
+    var k = perguntas[i][0], atual = p.getProperty(k);
+    var r = ui.prompt('configurar painel (' + (i + 1) + ' de ' + perguntas.length + ')', perguntas[i][1] + (atual ? (k === 'GITHUB_TOKEN' ? '\n\n(já configurado; deixe vazio para manter)' : '\n\natual: ' + atual + '\n(deixe vazio para manter)') : ''), ui.ButtonSet.OK_CANCEL);
+    if (r.getSelectedButton() !== ui.Button.OK) return;
+    var v = r.getResponseText().trim();
+    if (!v && atual) continue;
+    if (!perguntas[i][2].test(v)) { ui.alert('isso não parece certo. confira e rode "configurar" de novo.'); return; }
+    p.setProperty(k, k === 'DONOS' ? v.toLowerCase() : v);
+  }
+  try {
+    ligarRotina_();
+    importarIniciais_();
+    publicar_();
+    ui.alert('pronto! o painel está ligado.\n\nentre em https://' + dominio_() + ' usando o e-mail: ' + p.getProperty('DONOS'));
+  } catch (e) {
+    ui.alert('quase lá: ' + e.message);
+  }
+}
+
+function trocarDonos() {
+  var ui = SpreadsheetApp.getUi(), p = PropertiesService.getScriptProperties();
+  var r = ui.prompt('quem pode entrar no painel', 'e-mails que podem entrar (separe por vírgula)\n\natual: ' + (p.getProperty('DONOS') || Session.getEffectiveUser().getEmail()), ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var v = r.getResponseText().trim().toLowerCase();
+  if (!/@/.test(v)) { ui.alert('escreva pelo menos um e-mail.'); return; }
+  p.setProperty('DONOS', v);
+  p.deleteProperty('SESSOES');
+  ui.alert('salvo. quem estava no painel vai precisar entrar de novo.');
+}
+
+function sairTodos() {
+  PropertiesService.getScriptProperties().deleteProperty('SESSOES');
+  SpreadsheetApp.getUi().alert('pronto: o painel saiu de todos os aparelhos.');
+}
+
+function publicarManual() {
+  publicar_();
+  SpreadsheetApp.getUi().alert('publicado! em 1 ou 2 minutos aparece no site.');
+}
+
+function mostrarLink() {
+  SpreadsheetApp.getUi().alert(ScriptApp.getService().getUrl() || 'ainda não implantado (Implantar > Nova implantação).');
+}
+
+/* ---------------------------------------------------------------- web */
+
+function doGet(e) {
+  e = e || { parameter: {} };
+  if (e.parameter.code) return nsRetorno_(e);
+  if (e.parameter.sair) return sairDaLista_(e);
+  return json_({ ok: true, painel: 'lolita' });
+}
+
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { return json_({ ok: false, erro: 'pedido inválido' }); }
+  try {
+    var acao = body.acao;
+    if (acao === 'enviarAvaliacao') return json_(enviarAvaliacao_(body));
+    if (acao === 'enviarPergunta') return json_(enviarPergunta_(body));
+    if (acao === 'pedirCodigo') return json_(pedirCodigo_(body));
+    if (acao === 'entrar') return json_(entrar_(body));
+    var sessao = checarSessao_(body.sessao);
+    if (!sessao) return json_({ ok: false, erro: 'sessao', msg: 'entre de novo no painel.' });
+    if (acao === 'listar') return json_(listar_());
+    if (acao === 'salvar') return json_(salvar_(body.tipo, body.item));
+    if (acao === 'excluir') return json_(excluir_(body.tipo, body.id));
+    if (acao === 'ordenar') return json_(ordenar_(body.ids));
+    if (acao === 'salvarLook') return json_(salvarLook_(body.look));
+    if (acao === 'salvarSecoes') return json_(salvarSecoes_(body.ocultar));
+    if (acao === 'emailsInfo') return json_(emailsInfo_());
+    if (acao === 'salvarEmails') return json_(salvarEmails_(body.config || {}));
+    if (acao === 'testeAvaliacao') return json_(testeAvaliacao_());
+    if (acao === 'salvarAuto') return json_(salvarAuto_(body.chave, body.config || {}));
+    if (acao === 'testeAuto') return json_(testeAuto_(body.chave));
+    if (acao === 'campanha') return json_(campanha_(body));
+    if (acao === 'contarClientes') return json_(contarClientes_());
+    if (acao === 'arquivo') return json_(arquivo_(body));
+    if (acao === 'verFoto') return json_(verFoto_(body.id));
+    if (acao === 'produtos') return json_(produtos_(body.q));
+    if (acao === 'responderEmail') return json_(responderEmail_(body.id));
+    if (acao === 'sair') { encerrarSessao_(body.sessao); return json_({ ok: true }); }
+    return json_({ ok: false, erro: 'ação desconhecida' });
+  } catch (err) {
+    return json_({ ok: false, erro: String(err && err.message || err) });
+  }
+}
+
+/* ---------------------------------------------------------------- clientes (site) */
+
+function limite_() {
+  var c = CacheService.getScriptCache();
+  var n = parseInt(c.get('envios') || '0', 10);
+  if (n >= MAX_PENDENTES_HORA) throw new Error('muitos envios agora, tente mais tarde.');
+  c.put('envios', String(n + 1), 3600);
+}
+
+function limpa_(s, max) { return String(s || '').replace(/[<>]/g, '').trim().slice(0, max || 500); }
+function linkLoja_(s) { s = String(s || '').trim(); return s.indexOf(LOJA + '/') === 0 ? s.split('?')[0] : ''; }
+
+function enviarAvaliacao_(b) {
+  if (b.robo) return { ok: true };
+  var texto = limpa_(b.texto, 1200), nome = limpa_(b.nome, 60), email = limpa_(b.email, 120);
+  if (!texto || !nome) return { ok: false, erro: 'preencha nome e avaliação.' };
+  if (!b.av && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, erro: 'preencha seu e-mail.' };
+  limite_();
+  var id = novoId_('a');
+  var fotos = (b.fotos || (b.foto ? [b.foto] : [])).slice(0, 5).filter(function (f) { return /^data:image\/(jpeg|png|webp);base64,/.test(f) && f.length < 3000000; });
+  var fotoPend = fotos.map(function (f, k) { return salvarNoDrive_(id + '-' + k, f); }).join(',');
+  var ped = null;
+  if (b.av) {
+    var pl = ler_('pedidos');
+    ped = pl.filter(function (o) { return o.token === String(b.av); })[0] || null;
+    if (ped) aba_('pedidos').getRange(ped._linha, ABAS.pedidos.indexOf('avaliou') + 1).setValue(new Date());
+  }
+  if (ped && !email) email = ped.email;
+  var nota = Math.max(1, Math.min(5, parseInt(b.nota, 10) || 5));
+  adicionar_('avaliacoes', { id: id, status: 'pendente', data: new Date(), nome: nome, email: email, nota: nota, texto: texto,
+    produto_nome: limpa_(b.produto_nome, 160), produto_link: linkLoja_(b.produto_link), tamanho: limpa_(b.tamanho, 20), foto: '', home: 'sim', foto_pendente: fotoPend,
+    caimento: ['pequeno', 'perfeito', 'grande'].indexOf(b.caimento) > -1 ? b.caimento : '', verificada: ped ? 'sim' : 'não', pedido: ped ? ped.numero : '' });
+  avisar_('avaliação nova pra aprovar', nome + ' deu nota ' + nota + ' para ' + (b.produto_nome || 'uma peça') + ':\n\n"' + texto + '"' + (fotoPend ? '\n\n(veio com ' + fotos.length + (fotos.length > 1 ? ' fotos)' : ' foto)') : '') + (ped ? '\n\ncompra verificada: pedido #' + ped.numero : ''));
+  return { ok: true };
+}
+
+function enviarPergunta_(b) {
+  if (b.robo) return { ok: true };
+  var pergunta = limpa_(b.pergunta, 800), nome = limpa_(b.nome, 60), email = limpa_(b.email, 120);
+  if (!pergunta || !nome || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, erro: 'preencha nome, e-mail e pergunta.' };
+  limite_();
+  adicionar_('perguntas', { id: novoId_('p'), status: 'pendente', data: new Date(), nome: nome, email: email,
+    produto_nome: limpa_(b.produto_nome, 160), produto_link: linkLoja_(b.produto_link), pergunta: pergunta, resposta: '', todas: 'não' });
+  avisar_('pergunta nova no site', nome + ' perguntou sobre ' + (b.produto_nome || 'uma peça') + ':\n\n"' + pergunta + '"');
+  return { ok: true };
+}
+
+function avisar_(assunto, texto) {
+  var emails = PropertiesService.getScriptProperties().getProperty('EMAILS');
+  if (!emails) return;
+  try { MailApp.sendEmail(emails, 'lolita · ' + assunto, texto + '\n\nresponda pelo painel: https://' + (dominio_() || 'painel') + '\n'); } catch (e) {}
+}
+
+function dominio_() {
+  var repo = PropertiesService.getScriptProperties().getProperty('GITHUB_REPO') || '';
+  var cname = PropertiesService.getScriptProperties().getProperty('DOMINIO');
+  return cname || 'painel.storelolita.com.br';
+}
+
+/* ---------------------------------------------------------------- login */
+
+function hash_(s) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8));
+}
+
+function donos_() {
+  var v = PropertiesService.getScriptProperties().getProperty('DONOS') || Session.getEffectiveUser().getEmail() || '';
+  return v.toLowerCase().split(/[,;\s]+/).filter(Boolean);
+}
+
+/* login por código: a dona digita o e-mail, recebe 6 números e entra. sem senha pra lembrar. */
+function pedirCodigo_(b) {
+  var email = String(b.email || '').trim().toLowerCase();
+  var c = CacheService.getScriptCache();
+  var n = parseInt(c.get('pedidos') || '0', 10);
+  if (n >= 20) return { ok: false, erro: 'muitos pedidos agora. espere alguns minutos.' };
+  c.put('pedidos', String(n + 1), 900);
+  /* resposta é sempre a mesma, para ninguém descobrir quais e-mails têm acesso */
+  if (donos_().indexOf(email) < 0) { Utilities.sleep(600); return { ok: true }; }
+  var codigo = String(100000 + Math.floor(Math.random() * 900000));
+  c.put('codigo_' + hash_(email), JSON.stringify({ h: hash_(codigo), t: 0 }), 600);
+  MailApp.sendEmail({
+    to: email,
+    subject: 'seu código do painel lolita: ' + codigo,
+    body: 'seu código para entrar no painel da loja é:\n\n' + codigo + '\n\nele vale por 10 minutos. se não foi você que pediu, é só ignorar este e-mail.\n\nlolita store',
+    name: 'Painel Lolita'
+  });
+  return { ok: true };
+}
+
+function entrar_(b) {
+  var email = String(b.email || '').trim().toLowerCase();
+  var codigo = String(b.codigo || '').replace(/\D/g, '');
+  var c = CacheService.getScriptCache();
+  var chave = 'codigo_' + hash_(email);
+  var salvo = JSON.parse(c.get(chave) || 'null');
+  if (!salvo) return { ok: false, erro: 'código vencido. peça um novo.' };
+  if (salvo.h !== hash_(codigo)) {
+    salvo.t++;
+    if (salvo.t >= 5) { c.remove(chave); return { ok: false, erro: 'código errado muitas vezes. peça um novo.' }; }
+    c.put(chave, JSON.stringify(salvo), 600);
+    Utilities.sleep(500);
+    return { ok: false, erro: 'código errado. confira no e-mail.' };
+  }
+  c.remove(chave);
+  if (donos_().indexOf(email) < 0) return { ok: false, erro: 'esse e-mail não tem acesso.' };
+  var p = PropertiesService.getScriptProperties();
+  var token = Utilities.getUuid() + Utilities.getUuid();
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sessoes = JSON.parse(p.getProperty('SESSOES') || '{}');
+    var agora = Date.now();
+    Object.keys(sessoes).forEach(function (k) { if (sessoes[k] < agora) delete sessoes[k]; });
+    sessoes[hash_(token)] = agora + 60 * 24 * 3600 * 1000;
+    p.setProperty('SESSOES', JSON.stringify(sessoes));
+  } finally { lock.releaseLock(); }
+  return { ok: true, sessao: token };
+}
+
+function checarSessao_(token) {
+  if (!token) return false;
+  var sessoes = JSON.parse(PropertiesService.getScriptProperties().getProperty('SESSOES') || '{}');
+  var exp = sessoes[hash_(String(token))];
+  return exp && exp > Date.now();
+}
+
+function encerrarSessao_(token) {
+  var p = PropertiesService.getScriptProperties();
+  var sessoes = JSON.parse(p.getProperty('SESSOES') || '{}');
+  delete sessoes[hash_(String(token || ''))];
+  p.setProperty('SESSOES', JSON.stringify(sessoes));
+}
+
+/* ---------------------------------------------------------------- planilha */
+
+function criarAbas_() {
+  var fila = SpreadsheetApp.getActive().getSheetByName('fila') || SpreadsheetApp.getActive().insertSheet('fila');
+  if (fila.getRange(1, 1).getValue() === '') fila.getRange(1, 1, 1, 3).setValues([['campanha', 'email', 'nome']]).setFontWeight('bold');
+  var ss = SpreadsheetApp.getActive();
+  Object.keys(ABAS).forEach(function (nome) {
+    var sh = ss.getSheetByName(nome) || ss.insertSheet(nome);
+    var cab = ABAS[nome];
+    var atual = sh.getRange(1, 1, 1, cab.length).getValues()[0];
+    if (atual.join('') === '') {
+      sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+  });
+}
+
+function aba_(nome) {
+  var sh = SpreadsheetApp.getActive().getSheetByName(nome);
+  if (sh && ABAS[nome] && sh.getLastColumn() < ABAS[nome].length) sh.getRange(1, 1, 1, ABAS[nome].length).setValues([ABAS[nome]]).setFontWeight('bold');
+  if (!sh) { criarAbas_(); sh = SpreadsheetApp.getActive().getSheetByName(nome); }
+  return sh;
+}
+
+function ler_(nome) {
+  var sh = aba_(nome), cab = ABAS[nome];
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, cab.length).getValues().map(function (l, i) {
+    var o = { _linha: i + 2 };
+    cab.forEach(function (c, k) { o[c] = l[k] instanceof Date ? l[k].toISOString() : l[k]; });
+    return o;
+  }).filter(function (o) { var v = o[cab[0]]; return v !== '' && v !== null && v !== undefined; });
+}
+
+function adicionar_(nome, obj) {
+  var cab = ABAS[nome];
+  aba_(nome).appendRow(cab.map(function (c) { return obj[c] === undefined ? '' : obj[c]; }));
+}
+
+function novoId_(pre) { return pre + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+function listar_() {
+  return { ok: true, avaliacoes: ler_('avaliacoes').map(semEmailPrivado_), perguntas: ler_('perguntas'), videos: ler_('videos'), look: lerSite_('look'), ocultar: lerSite_('ocultar') || [], site: dominio_(), loja: nsLigada_(), emailsAuto: configEmails_().auto };
+}
+function semEmailPrivado_(o) { delete o._linha; return o; }
+
+function salvar_(tipo, item) {
+  if (!ABAS[tipo] || !item) throw new Error('dados inválidos');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var cab = ABAS[tipo];
+    var lista = ler_(tipo);
+    var atual = item.id ? lista.filter(function (o) { return o.id === item.id; })[0] : null;
+    var novo = atual || { id: novoId_(tipo.charAt(0)), data: new Date() };
+    cab.forEach(function (c) { if (c !== 'id' && c !== 'data' && item[c] !== undefined) novo[c] = item[c]; });
+    if (tipo === 'avaliacoes') {
+      novo.nota = Math.max(1, Math.min(5, parseInt(novo.nota, 10) || 5));
+      if (novo.status === 'aprovada' && novo.foto_pendente) {
+        var urls = String(novo.foto || '').split(/\s+/).filter(Boolean);
+        String(novo.foto_pendente).split(',').filter(Boolean).forEach(function (fid, k) { urls.push(enviarGitHubDoDrive_(fid, 'fotos/' + novo.id + '-' + k + '.jpg')); });
+        novo.foto = urls.slice(0, 5).join(' ');
+        novo.foto_pendente = '';
+      }
+    }
+    if (tipo === 'perguntas' && novo.resposta && novo.status === 'pendente') novo.status = 'respondida';
+    if (tipo === 'videos' && !novo.ordem) novo.ordem = lista.length + 1;
+    var linha = cab.map(function (c) { return novo[c] === undefined ? '' : novo[c]; });
+    if (atual) aba_(tipo).getRange(atual._linha, 1, 1, cab.length).setValues([linha]);
+    else aba_(tipo).appendRow(linha);
+    publicar_();
+    delete novo._linha;
+    return { ok: true, item: novo };
+  } finally { lock.releaseLock(); }
+}
+
+function excluir_(tipo, id) {
+  if (!ABAS[tipo]) throw new Error('tipo inválido');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var o = ler_(tipo).filter(function (x) { return x.id === id; })[0];
+    if (o) aba_(tipo).deleteRow(o._linha);
+    publicar_();
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function ordenar_(ids) {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = aba_('videos'), col = ABAS.videos.indexOf('ordem') + 1;
+    ler_('videos').forEach(function (v) {
+      var k = ids.indexOf(v.id);
+      if (k > -1) sh.getRange(v._linha, col).setValue(k + 1);
+    });
+    publicar_();
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------------------------------------------------------------- banner "gire o look" */
+
+function lerSite_(chave) {
+  var l = ler_('site').filter(function (o) { return o.chave === chave; })[0];
+  try { return l && l.valor ? JSON.parse(l.valor) : null; } catch (e) { return null; }
+}
+
+function gravarSite_(chave, valor) {
+  var l = ler_('site').filter(function (o) { return o.chave === chave; })[0];
+  var txt = JSON.stringify(valor);
+  if (l) aba_('site').getRange(l._linha, 2).setValue(txt); else adicionar_('site', { chave: chave, valor: txt });
+}
+
+function urlOk_(u) { u = String(u || ''); return /^https:\/\//.test(u) || /^[\w\/.-]+$/.test(u) ? u : ''; }
+
+function salvarLook_(look) {
+  if (!look) throw new Error('dados inválidos');
+  var v = {
+    ativo: look.ativo !== false,
+    kicker: limpa_(look.kicker, 40), titulo: limpa_(look.titulo, 80), botao: limpa_(look.botao, 30),
+    link: urlOk_(look.link), velocidade: Math.max(300, Math.min(4000, parseInt(look.velocidade, 10) || 1000)),
+    celulas: (look.celulas || []).slice(0, 3).map(function (c) { return { fotos: (c && c.fotos || []).map(urlOk_).filter(Boolean).slice(0, 12) }; })
+  };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { gravarSite_('look', v); publicar_(); } finally { lock.releaseLock(); }
+  return { ok: true, look: v };
+}
+
+function salvarSecoes_(ocultar) {
+  var v = (ocultar || []).map(function (s) { return String(s).replace(/[^\w-]/g, '').slice(0, 60); }).filter(Boolean).slice(0, 40);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { gravarSite_('ocultar', v); publicar_(); } finally { lock.releaseLock(); }
+  return { ok: true, ocultar: v };
+}
+
+/* ---------------------------------------------------------------- arquivos */
+
+function salvarNoDrive_(id, dataUrl) {
+  var p = PropertiesService.getScriptProperties();
+  var pastaId = p.getProperty('PASTA');
+  var pasta;
+  try { pasta = pastaId ? DriveApp.getFolderById(pastaId) : null; } catch (e) { pasta = null; }
+  if (!pasta) { pasta = DriveApp.createFolder('painel lolita · fotos pendentes'); p.setProperty('PASTA', pasta.getId()); }
+  var m = dataUrl.match(/^data:(image\/[a-z]+);base64,(.*)$/);
+  var blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], id + '.jpg');
+  return pasta.createFile(blob).getId();
+}
+
+function verFoto_(id) {
+  var o = ler_('avaliacoes').filter(function (x) { return x.id === id; })[0];
+  if (!o || !o.foto_pendente) return { ok: false };
+  var fotos = String(o.foto_pendente).split(',').filter(Boolean).map(function (fid) {
+    var b = DriveApp.getFileById(fid).getBlob();
+    return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
+  });
+  return { ok: true, foto: fotos[0], fotos: fotos };
+}
+
+function enviarGitHubDoDrive_(fileId, caminho) {
+  var f = DriveApp.getFileById(fileId);
+  var url = gitPut_(caminho, Utilities.base64Encode(f.getBlob().getBytes()), 'foto de avaliação aprovada');
+  try { f.setTrashed(true); } catch (e) {}
+  return url;
+}
+
+function arquivo_(b) {
+  var nome = String(b.nome || 'arquivo').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '');
+  var m = String(b.dados || '').match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,(.*)$/);
+  if (!m) throw new Error('arquivo inválido');
+  var tipo = m[1];
+  var pasta = tipo.indexOf('video/') === 0 ? 'videos' : 'fotos';
+  if (pasta === 'fotos' && tipo.indexOf('image/') !== 0) throw new Error('envie uma foto ou um vídeo.');
+  if (m[2].length > 68 * 1024 * 1024) throw new Error('arquivo grande demais mesmo depois de reduzido.');
+  var caminho = pasta + '/' + Date.now().toString(36) + '-' + nome;
+  return { ok: true, url: gitPut_(caminho, m[2], 'arquivo enviado pelo painel') };
+}
+
+/* ---------------------------------------------------------------- GitHub */
+
+function gh_(metodo, caminho, corpo) {
+  var p = PropertiesService.getScriptProperties();
+  var repo = p.getProperty('GITHUB_REPO'), token = p.getProperty('GITHUB_TOKEN');
+  if (!repo || !token) throw new Error('falta configurar o GitHub (planilha > painel lolita > configurar).');
+  var op = { method: metodo, muteHttpExceptions: true, contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
+  if (corpo) op.payload = JSON.stringify(corpo);
+  var r = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/contents/' + caminho, op);
+  return { code: r.getResponseCode(), body: r.getContentText() ? JSON.parse(r.getContentText()) : {} };
+}
+
+function gitPut_(caminho, base64, msg) {
+  var atual = gh_('get', caminho);
+  var corpo = { message: msg, content: base64 };
+  if (atual.code === 200 && atual.body.sha) corpo.sha = atual.body.sha;
+  var r = gh_('put', caminho, corpo);
+  if (r.code !== 200 && r.code !== 201) throw new Error('GitHub recusou (' + r.code + '): ' + (r.body.message || ''));
+  return 'https://' + dominio_() + '/' + caminho;
+}
+
+/* ---------------------------------------------------------------- publicar (dados.json) */
+
+function slug_(link) {
+  return String(link || '').split('?')[0].replace(/\/+$/, '').split('/').pop();
+}
+
+function publicar_() {
+  var av = ler_('avaliacoes').filter(function (o) { return o.status === 'aprovada'; }).map(function (o) {
+    return { id: o.id, nome: o.nome, nota: Number(o.nota) || 5, texto: o.texto, produto: o.produto_link, peca: slug_(o.produto_link), tamanho: o.tamanho, foto: String(o.foto || '').split(/\s+/)[0], fotos: String(o.foto || '').split(/\s+/).filter(Boolean), caimento: o.caimento || '', verificada: o.verificada !== 'não', home: o.home !== 'não', data: o.data };
+  });
+  var pg = ler_('perguntas').filter(function (o) { return (o.status === 'respondida' || o.status === 'aprovada') && o.resposta; }).map(function (o) {
+    return { id: o.id, pergunta: o.pergunta, resposta: o.resposta, produto: o.produto_link, peca: o.todas === 'sim' ? '*' : slug_(o.produto_link) };
+  });
+  var vd = ler_('videos').filter(function (o) { return o.ativo !== 'não' && (o.video || o.capa); })
+    .sort(function (a, b) { return (Number(a.ordem) || 99) - (Number(b.ordem) || 99); })
+    .map(function (o) { return { id: o.id, titulo: o.titulo, link: o.link, cta: o.cta || 'ver a peça', video: o.video, capa: o.capa }; });
+  var props = PropertiesService.getScriptProperties();
+  var look = lerSite_('look');
+  var dados = { atualizado: new Date().toISOString(), repo: props.getProperty('GITHUB_REPO') || '', api: props.getProperty('API') || ScriptApp.getService().getUrl(), avaliacoes: av, perguntas: pg, videos: vd, look: look || null, ocultar: lerSite_('ocultar') || [] };
+  gitPut_('dados.json', Utilities.base64Encode(JSON.stringify(dados, null, 1), Utilities.Charset.UTF_8), 'painel: atualiza o site');
+}
+
+/* traz as avaliações que já estavam no site (dados.json inicial do GitHub) para a planilha, uma vez só */
+function importarIniciais_() {
+  if (ler_('avaliacoes').length || ler_('perguntas').length) return;
+  var r = gh_('get', 'dados.json');
+  if (r.code !== 200 || !r.body.content) return;
+  var d = JSON.parse(Utilities.newBlob(Utilities.base64Decode(r.body.content.replace(/\n/g, ''))).getDataAsString('UTF-8'));
+  (d.avaliacoes || []).forEach(function (o) {
+    adicionar_('avaliacoes', { id: o.id || novoId_('a'), status: 'aprovada', data: o.data || new Date(), nome: o.nome, email: '', nota: o.nota, texto: o.texto,
+      produto_nome: '', produto_link: o.produto || '', tamanho: o.tamanho || '', foto: o.foto || '', home: o.home === false ? 'não' : 'sim', foto_pendente: '' });
+  });
+  (d.perguntas || []).forEach(function (o) {
+    adicionar_('perguntas', { id: o.id || novoId_('p'), status: 'respondida', data: new Date(), nome: '', email: '', produto_nome: '', produto_link: o.produto || '', pergunta: o.pergunta, resposta: o.resposta, todas: o.peca === '*' ? 'sim' : 'não' });
+  });
+  if (d.look && !lerSite_('look')) gravarSite_('look', d.look);
+  if (d.ocultar && !lerSite_('ocultar')) gravarSite_('ocultar', d.ocultar);
+  (d.videos || []).forEach(function (o, i) {
+    adicionar_('videos', { id: o.id || novoId_('v'), ativo: 'sim', ordem: i + 1, titulo: o.titulo, link: o.link, cta: o.cta, video: o.video, capa: o.capa });
+  });
+}
+
+/* ---------------------------------------------------------------- ajudas do painel */
+
+function produtos_(q) {
+  q = String(q || '').trim();
+  if (q.length < 2) return { ok: true, lista: [] };
+  if (nsLigada_()) {
+    try {
+      var ps = ns_('products?q=' + encodeURIComponent(q) + '&per_page=12&published=true&fields=id,name,handle,images');
+      var pt = function (x) { return x ? (x.pt || x[Object.keys(x)[0]] || '') : ''; };
+      var l = (ps || []).map(function (p) { var h = pt(p.handle); return { link: h ? LOJA + '/produtos/' + h + '/' : '', nome: pt(p.name).toLowerCase(), foto: p.images && p.images[0] ? p.images[0].src : '' }; }).filter(function (p) { return p.link; });
+      if (l.length) return { ok: true, lista: l };
+    } catch (e) {}
+  }
+  var html = UrlFetchApp.fetch(LOJA + '/search/?q=' + encodeURIComponent(q), { muteHttpExceptions: true }).getContentText();
+  var lista = [], vistos = {};
+  var re = /href="(https:\/\/storelolita\.com\.br\/produtos\/[^"?]+)[^"]*"[^>]*title="([^"]+)"/g, m;
+  while ((m = re.exec(html)) && lista.length < 12) {
+    if (vistos[m[1]]) continue;
+    vistos[m[1]] = 1;
+    lista.push({ link: m[1], nome: m[2].toLowerCase() });
+  }
+  return { ok: true, lista: lista };
+}
+
+function responderEmail_(id) {
+  var o = ler_('perguntas').filter(function (x) { return x.id === id; })[0];
+  if (!o || !o.email || !o.resposta) return { ok: false, erro: 'pergunta sem e-mail ou sem resposta.' };
+  MailApp.sendEmail({
+    to: o.email,
+    subject: 'lolita store · sua pergunta foi respondida',
+    body: 'oi, ' + o.nome + '!\n\nvocê perguntou sobre ' + (o.produto_nome || 'uma peça') + ':\n"' + o.pergunta + '"\n\nnossa resposta:\n' + o.resposta + '\n\n' + (o.produto_link || LOJA) + '\n\nbeijos,\nlolita store',
+    name: 'Lolita Store'
+  });
+  return { ok: true };
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------------------------------------------------------------- Nuvemshop: pedidos e clientes */
+/*
+ * A loja instala o "app" do painel (criado no portal de parceiros da Nuvemshop) e o painel passa a:
+ * - saber quem comprou cada peça (selo "compra verificada");
+ * - mandar sozinho o e-mail pedindo avaliação alguns dias depois do envio;
+ * - mandar campanhas só para as clientes que aceitaram receber novidades.
+ */
+var NS_API = 'https://api.nuvemshop.com.br/2025-03/';
+
+function ligarNuvemshop() {
+  var ui = SpreadsheetApp.getUi(), p = PropertiesService.getScriptProperties();
+  var r1 = ui.prompt('ligar com a nuvemshop (1 de 2)', 'cole o "ID do app" (app id) do portal de parceiros', ui.ButtonSet.OK_CANCEL);
+  if (r1.getSelectedButton() !== ui.Button.OK) return;
+  var r2 = ui.prompt('ligar com a nuvemshop (2 de 2)', 'cole o "client secret" do app', ui.ButtonSet.OK_CANCEL);
+  if (r2.getSelectedButton() !== ui.Button.OK) return;
+  var id = r1.getResponseText().trim(), sec = r2.getResponseText().trim();
+  if (!/^\d+$/.test(id) || sec.length < 10) { ui.alert('isso não parece certo. confira e tente de novo.'); return; }
+  p.setProperty('NS_APP_ID', id); p.setProperty('NS_SECRET', sec);
+  var estado = Utilities.getUuid(); p.setProperty('NS_ESTADO', estado);
+  ligarRotina_();
+  var link = 'https://www.nuvemshop.com.br/apps/' + id + '/authorize?state=' + estado;
+  var html = HtmlService.createHtmlOutput('<p style="font-family:sans-serif">abra o link abaixo, entre na nuvemshop e clique em <b>aceitar</b>:</p><p style="font-family:sans-serif"><a href="' + link + '" target="_blank">' + link + '</a></p>').setWidth(520).setHeight(160);
+  ui.showModalDialog(html, 'ligar com a nuvemshop');
+}
+
+function nsRetorno_(e) {
+  var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('NS_ESTADO') || (e.parameter.state && e.parameter.state !== p.getProperty('NS_ESTADO'))) return pagina_('não deu certo', 'o link venceu. volte na planilha e use "ligar com a nuvemshop" de novo.');
+  var r = UrlFetchApp.fetch('https://www.nuvemshop.com.br/apps/authorize/token', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ client_id: p.getProperty('NS_APP_ID'), client_secret: p.getProperty('NS_SECRET'), grant_type: 'authorization_code', code: e.parameter.code })
+  });
+  var d = {}; try { d = JSON.parse(r.getContentText()); } catch (x) {}
+  if (!d.access_token) return pagina_('não deu certo', 'a nuvemshop não liberou o acesso (' + r.getResponseCode() + '). tente de novo.');
+  p.setProperty('NS_TOKEN', d.access_token); p.setProperty('NS_LOJA', String(d.user_id || d.store_id));
+  p.deleteProperty('NS_ESTADO');
+  return pagina_('pronto, loja ligada!', 'o painel agora vê os pedidos da loja. pode fechar esta página.');
+}
+
+function pagina_(titulo, texto) {
+  return HtmlService.createHtmlOutput('<div style="font-family:Montserrat,sans-serif;text-align:center;padding:60px 20px;text-transform:lowercase"><h2 style="font-weight:500">' + titulo + '</h2><p style="color:#6b6b6b">' + texto + '</p></div>').setTitle('painel lolita');
+}
+
+function nsLigada_() { var p = PropertiesService.getScriptProperties(); return !!(p.getProperty('NS_TOKEN') && p.getProperty('NS_LOJA')); }
+
+function ns_(caminho) {
+  var p = PropertiesService.getScriptProperties();
+  var r = UrlFetchApp.fetch(NS_API + p.getProperty('NS_LOJA') + '/' + caminho, {
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + p.getProperty('NS_TOKEN'), 'User-Agent': 'Painel Lolita (' + (Session.getEffectiveUser().getEmail() || 'loja') + ')' }
+  });
+  if (r.getResponseCode() === 404) return [];
+  if (r.getResponseCode() >= 400) throw new Error('nuvemshop respondeu ' + r.getResponseCode());
+  return JSON.parse(r.getContentText());
+}
+
+function linkProduto_(id) {
+  var c = CacheService.getScriptCache(), k = 'prod_' + id, v = c.get(k);
+  if (v) return JSON.parse(v);
+  var p = ns_('products/' + id + '?fields=id,handle,name');
+  var h = p && p.handle ? (p.handle.pt || p.handle[Object.keys(p.handle)[0]]) : '';
+  var o = { link: h ? LOJA + '/produtos/' + h + '/' : '', nome: p && p.name ? (p.name.pt || p.name[Object.keys(p.name)[0]] || '') : '' };
+  c.put(k, JSON.stringify(o), 21600);
+  return o;
+}
+
+/* roda sozinha de hora em hora */
+function ligarRotina_() {
+  var tem = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'rotina'; });
+  if (!tem) ScriptApp.newTrigger('rotina').timeBased().everyHours(1).create();
+}
+
+function rotina() {
+  var lock = LockService.getDocumentLock(); if (!lock || !lock.tryLock(1000)) return;
+  try {
+    if (nsLigada_()) {
+      var passo = function (f) { try { f(); } catch (e) { console.log('rotina: ' + e); if (/quota|limit|cota/i.test(String(e))) throw e; } };
+      passo(buscarCompras_); passo(buscarPedidos_); passo(buscarCarrinhos_); passo(buscarClientes_);
+      if (configEmails_().auto) passo(pedirAvaliacoes_);
+      passo(enviarAutomaticos_);
+    }
+  } catch (e) {} finally { lock.releaseLock(); }
+  enviarFila_();
+}
+
+function buscarPedidos_() {
+  var p = PropertiesService.getScriptProperties();
+  var desde = p.getProperty('NS_DESDE') || new Date(Date.now() - 20 * 864e5).toISOString();
+  var vistos = {}; ler_('pedidos').forEach(function (o) { vistos[o.pedido + '_' + o.produto_id] = 1; });
+  var agora = new Date();
+  for (var pag = 1; pag <= 10; pag++) {
+    var l = ns_('orders?shipping_status=fulfilled&updated_at_min=' + encodeURIComponent(desde) + '&per_page=50&page=' + pag + '&fields=id,number,contact_email,contact_name,customer,products,status');
+    if (!l || !l.length) break;
+    l.forEach(function (o) {
+      if (o.status === 'cancelled') return;
+      var email = String(o.contact_email || (o.customer && o.customer.email) || '').toLowerCase();
+      if (!email) return;
+      var nome = String(o.contact_name || (o.customer && o.customer.name) || '').split(' ')[0];
+      var feitos = {};
+      (o.products || []).forEach(function (pr) {
+        if (feitos[pr.product_id] || vistos[o.id + '_' + pr.product_id]) return;
+        feitos[pr.product_id] = 1;
+        var info = linkProduto_(pr.product_id);
+        adicionar_('pedidos', { token: Utilities.getUuid().replace(/-/g, '').slice(0, 16), pedido: o.id, numero: o.number, email: email, nome: nome,
+          produto_id: pr.product_id, produto_nome: String(pr.name || info.nome || '').toLowerCase(), produto_link: info.link, foto: pr.image && pr.image.src || '', visto_em: agora, enviado_em: '', avaliou: '' });
+      });
+    });
+    if (l.length < 50) break;
+  }
+  p.setProperty('NS_DESDE', new Date(Date.now() - 3600e3).toISOString());
+}
+
+function descadastrados_() { var m = {}; ler_('descadastros').forEach(function (o) { m[String(o.email).toLowerCase()] = 1; }); return m; }
+
+function pedirAvaliacoes_() {
+  var cfg = configEmails_(), fora = descadastrados_(), limite = Date.now() - cfg.dias * 864e5;
+  var porPedido = {};
+  ler_('pedidos').forEach(function (o) {
+    if (o.enviado_em || o.avaliou || !o.produto_link || fora[o.email]) return;
+    if (new Date(o.visto_em).getTime() > limite) return;
+    (porPedido[o.pedido] = porPedido[o.pedido] || []).push(o);
+  });
+  var sh = aba_('pedidos'), col = ABAS.pedidos.indexOf('enviado_em') + 1;
+  Object.keys(porPedido).forEach(function (k) {
+    if (MailApp.getRemainingDailyQuota() < 5) return;
+    var itens = porPedido[k];
+    var marca = new Date();
+    try { MailApp.sendEmail({ to: itens[0].email, subject: cfg.assunto, htmlBody: emailAvaliacao_(cfg, itens), name: 'Lolita Store' }); }
+    catch (e) { if (/quota|limit|cota/i.test(String(e))) return; marca = 'erro: e-mail inválido'; }
+    itens.forEach(function (o) { sh.getRange(o._linha, col).setValue(marca); });
+  });
+}
+
+function marcaEmail_(corpo, email) {
+  var logo = 'https://' + dominio_() + '/assets/logo.png';
+  return '<div style="background:#fafafa;padding:28px 12px;font-family:Montserrat,Arial,sans-serif;color:#2b2b2b">' +
+    '<div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #ececec;border-radius:14px;padding:30px 26px">' +
+    '<div style="text-align:center;margin-bottom:22px"><img src="' + logo + '" alt="Lolita Store" width="160" style="max-width:160px"></div>' + corpo + '</div>' +
+    '<p style="text-align:center;font-size:11px;color:#9a9a9a;margin:16px 0 0">lolita store · <a href="' + LOJA + '" style="color:#9a9a9a">storelolita.com.br</a>' +
+    (email ? ' · <a href="' + linkSair_(email) + '" style="color:#9a9a9a">não quero mais receber e-mails</a>' : '') + '</p></div>';
+}
+function botao_(texto, link) {
+  return '<a href="' + link + '" style="display:inline-block;background:#f49ec3;color:#111;text-decoration:none;font-weight:600;font-size:13px;padding:12px 22px;border-radius:999px">' + texto + '</a>';
+}
+function emailAvaliacao_(cfg, itens) {
+  var txt = String(cfg.texto).replace(/</g, '&lt;').replace(/\{nome\}/g, String(itens[0].nome || '').replace(/[<>&"]/g, ''));
+  var lista = itens.map(function (o) {
+    var link = o.produto_link + '?av=' + o.token + '#avaliar';
+    return '<div style="display:flex;align-items:center;gap:14px;border-top:1px solid #ececec;padding:14px 0">' +
+      (o.foto ? '<img src="' + o.foto + '" width="64" style="width:64px;border-radius:8px">' : '') +
+      '<div style="flex:1"><div style="font-size:13px;margin-bottom:8px">' + o.produto_nome + '</div>' + botao_('avaliar ★★★★★', link) + '</div></div>';
+  }).join('');
+  return marcaEmail_('<p style="font-size:15px;line-height:1.6;margin:0 0 18px">' + txt + '</p>' + lista, itens[0].email);
+}
+
+/* descadastro: link assinado, ninguém consegue descadastrar outra pessoa */
+function assinatura_(email) {
+  var p = PropertiesService.getScriptProperties(), s = p.getProperty('SEGREDO');
+  if (!s) { s = Utilities.getUuid(); p.setProperty('SEGREDO', s); }
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(String(email).toLowerCase(), s)).slice(0, 22);
+}
+function linkSair_(email) {
+  var api = PropertiesService.getScriptProperties().getProperty('API') || ScriptApp.getService().getUrl();
+  return api + '?sair=' + encodeURIComponent(Utilities.base64EncodeWebSafe(String(email).toLowerCase())) + '&s=' + assinatura_(email);
+}
+function sairDaLista_(e) {
+  var email = '';
+  try { email = Utilities.newBlob(Utilities.base64DecodeWebSafe(e.parameter.sair)).getDataAsString(); } catch (x) {}
+  if (!email || assinatura_(email) !== e.parameter.s) return pagina_('link inválido', 'confira o link do e-mail.');
+  if (!descadastrados_()[email]) adicionar_('descadastros', { email: email, data: new Date() });
+  return pagina_('pronto', 'você não vai mais receber e-mails da lolita store.');
+}
+
+/* campanhas: vão para uma fila e saem aos poucos, dentro do limite diário do Gmail */
+function clientesMarketing_() {
+  var fora = descadastrados_(), lista = [], vistos = {};
+  for (var pag = 1; pag <= 50; pag++) {
+    var l = ns_('customers?per_page=200&page=' + pag + '&fields=email,name,accepts_marketing');
+    if (!l || !l.length) break;
+    l.forEach(function (c) {
+      var em = String(c.email || '').toLowerCase();
+      if (c.accepts_marketing && em && !fora[em] && !vistos[em]) { vistos[em] = 1; lista.push({ email: em, nome: String(c.name || '').split(' ')[0] }); }
+    });
+    if (l.length < 200) break;
+  }
+  return lista;
+}
+function emailCampanha_(c, nome, email) {
+  var nm = String(nome || '').replace(/[<>&"]/g, ''); var t = function (s) { return String(s || '').replace(/</g, '&lt;').replace(/\{nome\}/g, nm).replace(/\n/g, '<br>'); };
+  return marcaEmail_((c.imagem ? '<img src="' + c.imagem + '" style="width:100%;border-radius:10px;margin-bottom:18px" alt="">' : '') +
+    (c.titulo ? '<h1 style="font-size:20px;font-weight:600;margin:0 0 12px;text-transform:lowercase">' + t(c.titulo) + '</h1>' : '') +
+    '<p style="font-size:15px;line-height:1.6;margin:0 0 22px">' + t(c.texto) + '</p>' +
+    (c.link ? '<div style="text-align:center">' + botao_(t(c.botao || 'ver no site'), c.link) + '</div>' : ''), email);
+}
+function campanha_(b) {
+  var c = { assunto: limpa_(b.assunto, 120), titulo: limpa_(b.titulo, 120), texto: limpa_(b.texto, 3000), imagem: urlOk_(b.imagem), botao: limpa_(b.botao, 40), link: /^https:\/\//.test(b.link || '') ? b.link : '' };
+  if (!c.assunto || !c.texto) throw new Error('preencha o assunto e o texto.');
+  if (b.teste) {
+    donos_().forEach(function (em) { MailApp.sendEmail({ to: em, subject: '[teste] ' + c.assunto, htmlBody: emailCampanha_(c, 'teste', ''), name: 'Lolita Store' }); });
+    return { ok: true, msg: 'teste enviado para ' + donos_().join(', ') };
+  }
+  if (!nsLigada_()) throw new Error('ligue a nuvemshop primeiro (planilha > painel lolita > ligar com a nuvemshop).');
+  var lista = clientesMarketing_();
+  if (!lista.length) throw new Error('nenhuma cliente aceitou receber novidades ainda.');
+  var id = novoId_('c');
+  adicionar_('campanhas', { id: id, data: new Date(), assunto: c.assunto, dados: JSON.stringify(c), total: lista.length, enviados: 0 });
+  var sh = aba_('fila');
+  sh.getRange(sh.getLastRow() + 1, 1, lista.length, 3).setValues(lista.map(function (x) { return [id, x.email, x.nome]; }));
+  enviarFila_();
+  return { ok: true, msg: 'campanha começou: ' + lista.length + ' clientes. sai sozinha, cerca de 90 por dia, até acabar.' };
+}
+function enviarFila_() {
+  var trava = LockService.getUserLock(); if (!trava || !trava.tryLock(1000)) return;
+  try { enviarFilaTravada_(); } finally { trava.releaseLock(); }
+}
+function enviarFilaTravada_() {
+  var sh = aba_('fila'), n = sh.getLastRow() - 1;
+  if (n < 1) return;
+  var cota = MailApp.getRemainingDailyQuota() - 10;
+  if (cota < 1) return;
+  var linhas = sh.getRange(2, 1, Math.min(n, cota), 3).getValues();
+  var camp = {}; ler_('campanhas').forEach(function (c) { camp[c.id] = c; });
+  var fora = descadastrados_(), cont = {}, feitas = 0;
+  for (var i = 0; i < linhas.length; i++) {
+    var l = linhas[i], c = camp[l[0]];
+    if (c && !fora[String(l[1]).toLowerCase()]) {
+      try {
+        MailApp.sendEmail({ to: l[1], subject: c.assunto, htmlBody: emailCampanha_(JSON.parse(c.dados), l[2], l[1]), name: 'Lolita Store' });
+        cont[l[0]] = (cont[l[0]] || 0) + 1;
+      } catch (e) { if (/quota|limit|cota/i.test(String(e))) break; }
+    }
+    feitas++;
+  }
+  if (feitas) sh.deleteRows(2, feitas);
+  var colE = ABAS.campanhas.indexOf('enviados') + 1;
+  Object.keys(cont).forEach(function (k) { var c = camp[k]; aba_('campanhas').getRange(c._linha, colE).setValue((Number(c.enviados) || 0) + cont[k]); });
+}
+
+/* o que a aba "e-mails" do painel mostra */
+function emailsInfo_() {
+  var ped = ler_('pedidos').slice(-40).reverse().map(function (o) { return { numero: o.numero, nome: o.nome, produto: o.produto_nome, enviado: o.enviado_em, avaliou: o.avaliou }; });
+  var camp = ler_('campanhas').slice(-10).reverse().map(function (c) { return { assunto: c.assunto, data: c.data, total: c.total, enviados: c.enviados }; });
+  var cli = ler_('clientes').filter(function (c) { return c.marketing === 'sim'; }).length;
+  return { ok: true, ligada: nsLigada_(), config: configEmails_(), automacoes: automacoes_(), resultados: resultados_(), pedidos: ped, campanhas: camp, cota: MailApp.getRemainingDailyQuota(), descadastros: ler_('descadastros').length, assinantes: cli };
+}
+function salvarEmails_(c) {
+  var v = { auto: c.auto !== false, dias: Math.max(1, Math.min(30, parseInt(c.dias, 10) || 7)), assunto: limpa_(c.assunto, 120), texto: limpa_(c.texto, 1500) };
+  var c = lerSite_('automacoes') || {}; c.avaliacao = { on: v.auto, dias: v.dias, assunto: v.assunto || AUTO_PADRAO.avaliacao.assunto, texto: v.texto || AUTO_PADRAO.avaliacao.texto };
+  gravarSite_('automacoes', c);
+  return { ok: true, config: configEmails_() };
+}
+function testeAvaliacao_() {
+  var cfg = configEmails_();
+  var it = [{ email: donos_()[0], nome: 'teste', produto_nome: 'peça de exemplo', produto_link: LOJA + '/', token: 'teste', foto: '' }];
+  donos_().forEach(function (em) { MailApp.sendEmail({ to: em, subject: '[teste] ' + cfg.assunto, htmlBody: emailAvaliacao_(cfg, it), name: 'Lolita Store' }); });
+  return { ok: true, msg: 'teste enviado para ' + donos_().join(', ') };
+}
+function contarClientes_() {
+  if (!nsLigada_()) return { ok: true, total: 0, ligada: false };
+  return { ok: true, total: clientesMarketing_().length, ligada: true };
+}
+
+/* ---------------------------------------------------------------- e-mails automáticos (régua completa) */
+var AUTO_PADRAO = {
+  carrinho1: { on: true, horas: 1, assunto: 'esqueceu algo? sua sacola está te esperando', texto: 'oi, {nome}! vimos que você deixou algumas peças na sacola. separamos tudo pra você, é só voltar e finalizar.', botao: 'finalizar minha compra', cupom: '' },
+  carrinho2: { on: true, horas: 24, assunto: 'suas peças ainda estão aqui (mas por pouco tempo)', texto: 'oi, {nome}! as peças que você escolheu ainda estão na sua sacola, mas o estoque é pequeno. não deixa pra depois.', botao: 'voltar pra sacola', cupom: '' },
+  boasvindas: { on: true, assunto: 'bem-vinda à lolita store', texto: 'oi, {nome}! que bom ter você com a gente. aqui você encontra as novidades da semana primeiro. dá uma olhada no que acabou de chegar.', botao: 'ver novidades', link: '', cupom: '' },
+  avaliacao: { on: true, dias: 7, assunto: 'como ficou sua peça? conta pra gente', texto: 'oi, {nome}! esperamos que você esteja amando sua compra. sua opinião ajuda outras clientes a escolher: leva 1 minutinho e pode mandar foto também.' },
+  volta: { on: false, dias: 60, assunto: 'sentimos sua falta, {nome}', texto: 'oi, {nome}! faz um tempinho que você não passa por aqui, e chegou muita coisa nova. separamos as novidades pra você.', botao: 'ver o que chegou', link: '', cupom: '' }
+};
+function automacoes_() {
+  var c = lerSite_('automacoes') || {}, r = {};
+  var velho = lerSite_('emails');
+  Object.keys(AUTO_PADRAO).forEach(function (k) {
+    r[k] = {}; Object.keys(AUTO_PADRAO[k]).forEach(function (x) { r[k][x] = AUTO_PADRAO[k][x]; });
+    if (k === 'avaliacao' && velho && !c.avaliacao) { r[k].on = velho.auto !== false; r[k].dias = velho.dias || 7; r[k].assunto = velho.assunto || r[k].assunto; r[k].texto = velho.texto || r[k].texto; }
+    if (c[k]) Object.keys(c[k]).forEach(function (x) { if (r[k][x] !== undefined) r[k][x] = c[k][x]; });
+  });
+  return r;
+}
+function salvarAuto_(k, v) {
+  if (!AUTO_PADRAO[k]) throw new Error('automação desconhecida');
+  var c = lerSite_('automacoes') || {}, a = automacoes_()[k], n = {};
+  n.on = v.on !== false;
+  ['horas', 'dias'].forEach(function (x) { if (a[x] !== undefined) n[x] = Math.max(1, Math.min(x === 'horas' ? 96 : 365, parseInt(v[x], 10) || a[x])); });
+  ['assunto', 'texto', 'botao'].forEach(function (x) { if (a[x] !== undefined) n[x] = limpa_(v[x] || a[x], x === 'texto' ? 1500 : 120); });
+  if (a.cupom !== undefined) n.cupom = String(v.cupom || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 30);
+  if (a.link !== undefined) n.link = /^https:\/\//.test(v.link || '') ? String(v.link).slice(0, 300) : '';
+  c[k] = n; gravarSite_('automacoes', c);
+  return { ok: true, automacoes: automacoes_() };
+}
+function configEmails_() { var a = automacoes_().avaliacao; return { auto: a.on, dias: a.dias, assunto: a.assunto, texto: a.texto }; }
+
+function quotaOk_() { return MailApp.getRemainingDailyQuota() > 15; }
+function mandar_(para, assunto, html) {
+  try { MailApp.sendEmail({ to: para, subject: assunto, htmlBody: html, name: 'Lolita Store' }); return true; }
+  catch (e) { if (/quota|limit|cota/i.test(String(e))) throw e; return false; }
+}
+function txt_(s, nome) { return String(s || '').replace(/</g, '&lt;').replace(/\{nome\}/g, String(nome || '').replace(/[<>&"]/g, '')).replace(/\n/g, '<br>'); }
+function caixaCupom_(cupom) {
+  return cupom ? '<div style="border:1px dashed #f49ec3;border-radius:10px;padding:14px;text-align:center;margin:0 0 20px"><div style="font-size:11px;color:#6b6b6b;letter-spacing:.1em">use o cupom</div><div style="font-size:20px;font-weight:700;letter-spacing:.08em;color:#111">' + cupom + '</div></div>' : '';
+}
+function moeda_(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+function emailCarrinho_(a, c) {
+  var prods = [];
+  try { prods = JSON.parse(c.produtos || '[]'); } catch (e) {}
+  var lista = prods.slice(0, 4).map(function (p) {
+    return '<tr><td style="padding:10px 0;border-top:1px solid #ececec;width:70px">' + (p.foto ? '<img src="' + p.foto + '" width="60" style="width:60px;border-radius:8px">' : '') + '</td>' +
+      '<td style="padding:10px 12px;border-top:1px solid #ececec;font-size:13px">' + String(p.nome || '').toLowerCase().replace(/</g, '') + (p.qtd > 1 ? ' <span style="color:#9a9a9a">× ' + p.qtd + '</span>' : '') + '</td>' +
+      '<td style="padding:10px 0;border-top:1px solid #ececec;font-size:13px;text-align:right;white-space:nowrap">' + moeda_(p.preco) + '</td></tr>';
+  }).join('');
+  return marcaEmail_('<p style="font-size:15px;line-height:1.6;margin:0 0 18px">' + txt_(a.texto, c.nome) + '</p>' +
+    (lista ? '<table style="width:100%;border-collapse:collapse;margin:0 0 18px">' + lista + '</table>' : '') +
+    caixaCupom_(a.cupom) + '<div style="text-align:center">' + botao_(txt_(a.botao, c.nome), c.link) + '</div>', c.email);
+}
+function emailSimples_(a, nome, email, link) {
+  return marcaEmail_('<p style="font-size:15px;line-height:1.6;margin:0 0 20px">' + txt_(a.texto, nome) + '</p>' + caixaCupom_(a.cupom) +
+    '<div style="text-align:center">' + botao_(txt_(a.botao, nome), a.link || link || LOJA + '/') + '</div>', email);
+}
+
+/* compras pagas: atualiza "última compra" e marca carrinhos que viraram venda */
+function buscarCompras_() {
+  var p = PropertiesService.getScriptProperties();
+  var desde = p.getProperty('NS_COMPRAS') || new Date(Date.now() - 365 * 864e5).toISOString();
+  var cli = {}; ler_('clientes').forEach(function (c) { cli[c.email] = c; });
+  var carr = ler_('carrinhos'), shC = aba_('clientes'), shK = aba_('carrinhos');
+  var colU = ABAS.clientes.indexOf('ultima_compra') + 1, colS = ABAS.carrinhos.indexOf('status') + 1;
+  var maisNova = desde;
+  for (var pag = 1; pag <= 20; pag++) {
+    var l = ns_('orders?payment_status=paid&created_at_min=' + encodeURIComponent(desde) + '&per_page=50&page=' + pag + '&fields=id,contact_email,contact_name,created_at,status');
+    if (!l || !l.length) break;
+    l.forEach(function (o) {
+      if (o.status === 'cancelled') return;
+      var em = String(o.contact_email || '').toLowerCase(); if (!em) return;
+      if (o.created_at > maisNova) maisNova = o.created_at;
+      var c = cli[em];
+      if (c) { if (!c.ultima_compra || o.created_at > c.ultima_compra) { shC.getRange(c._linha, colU).setValue(o.created_at); c.ultima_compra = o.created_at; } }
+      else { cli[em] = { email: em, nome: String(o.contact_name || '').split(' ')[0], ultima_compra: o.created_at, marketing: '', criado: o.created_at, boasvindas_em: 'cliente antiga', volta_em: '' }; adicionar_('clientes', cli[em]); }
+      carr.forEach(function (k) {
+        if (k.email === em && !k.status && o.created_at >= k.criado) { shK.getRange(k._linha, colS).setValue(k.envio1 ? 'voltou e comprou' : 'comprou sozinha'); k.status = 'x'; }
+      });
+    });
+    if (l.length < 50) break;
+  }
+  p.setProperty('NS_COMPRAS', maisNova);
+}
+/* carrinhos abandonados novos */
+function buscarCarrinhos_() {
+  var vistos = {}; ler_('carrinhos').forEach(function (k) { vistos[String(k.id)] = 1; });
+  var limite = new Date(Date.now() - 3 * 864e5).toISOString();
+  for (var pag = 1; pag <= 6; pag++) {
+    var l = ns_('checkouts?per_page=50&page=' + pag);
+    if (!l || !l.length) break;
+    l.forEach(function (c) {
+      var em = String(c.contact_email || '').toLowerCase();
+      if (!em || vistos[String(c.id)] || !c.abandoned_checkout_url || c.completed_at || String(c.created_at) < limite) return;
+      vistos[String(c.id)] = 1;
+      var prods = (c.products || []).map(function (x) { return { nome: x.name, preco: x.price, qtd: x.quantity, foto: x.image && x.image.src || '' }; });
+      adicionar_('carrinhos', { id: c.id, email: em, nome: String(c.contact_name || '').split(' ')[0], link: c.abandoned_checkout_url, produtos: JSON.stringify(prods), total: c.total, criado: c.created_at, envio1: '', envio2: '', status: '' });
+    });
+    if (l.length < 50) break;
+  }
+}
+/* clientes que aceitaram novidades (1x por dia) */
+function buscarClientes_() {
+  var p = PropertiesService.getScriptProperties(), hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  if (p.getProperty('NS_CLI_DIA') === hoje) return;
+  var primeira = !p.getProperty('NS_CLI_DESDE');
+  var desde = p.getProperty('NS_CLI_DESDE') || '2000-01-01T00:00:00Z', agora = new Date().toISOString();
+  var cli = {}; ler_('clientes').forEach(function (c) { cli[c.email] = c; });
+  var sh = aba_('clientes'), colM = ABAS.clientes.indexOf('marketing') + 1;
+  for (var pag = 1; pag <= 50; pag++) {
+    var l = ns_('customers?updated_at_min=' + encodeURIComponent(desde) + '&per_page=200&page=' + pag + '&fields=email,name,accepts_marketing,created_at');
+    if (!l || !l.length) break;
+    l.forEach(function (x) {
+      var em = String(x.email || '').toLowerCase(); if (!em) return;
+      var mk = x.accepts_marketing ? 'sim' : 'não', c = cli[em];
+      if (c) { if (c.marketing !== mk) sh.getRange(c._linha, colM).setValue(mk); }
+      else { cli[em] = 1; adicionar_('clientes', { email: em, nome: String(x.name || '').split(' ')[0], ultima_compra: '', marketing: mk, criado: x.created_at, boasvindas_em: primeira ? 'cliente antiga' : '', volta_em: '' }); }
+    });
+    if (l.length < 200) break;
+  }
+  p.setProperty('NS_CLI_DESDE', agora); p.setProperty('NS_CLI_DIA', hoje);
+}
+
+function enviarAutomaticos_() {
+  var A = automacoes_(), fora = descadastrados_(), agora = Date.now();
+  /* carrinho abandonado */
+  var shK = aba_('carrinhos'), c1 = ABAS.carrinhos.indexOf('envio1') + 1, c2 = ABAS.carrinhos.indexOf('envio2') + 1, cs = ABAS.carrinhos.indexOf('status') + 1;
+  ler_('carrinhos').forEach(function (k) {
+    if (k.status || fora[k.email] || !quotaOk_()) return;
+    var idade = (agora - new Date(k.criado).getTime()) / 36e5, etapa = !k.envio1 ? 'carrinho1' : !k.envio2 ? 'carrinho2' : '';
+    if (!etapa || !A[etapa].on || idade < A[etapa].horas) return;
+    if (idade > 24 * 10) { shK.getRange(k._linha, cs).setValue('expirou'); return; }
+    var ainda = ns_('checkouts/' + k.id);
+    if (!ainda || ainda.completed_at || (Array.isArray(ainda) && !ainda.length)) { shK.getRange(k._linha, cs).setValue(k.envio1 ? 'voltou e comprou' : 'comprou sozinha'); return; }
+    var ok = mandar_(k.email, txt_(A[etapa].assunto, k.nome).replace(/<br>/g, ' '), emailCarrinho_(A[etapa], k));
+    shK.getRange(k._linha, etapa === 'carrinho1' ? c1 : c2).setValue(ok ? new Date() : 'erro');
+    if (!ok) shK.getRange(k._linha, cs).setValue('e-mail inválido');
+  });
+  /* boas-vindas e sentimos sua falta */
+  var shC = aba_('clientes'), cb = ABAS.clientes.indexOf('boasvindas_em') + 1, cv = ABAS.clientes.indexOf('volta_em') + 1, voltas = 0;
+  ler_('clientes').forEach(function (c) {
+    if (c.marketing !== 'sim' || fora[c.email] || !quotaOk_()) return;
+    if (A.boasvindas.on && !c.boasvindas_em) {
+      shC.getRange(c._linha, cb).setValue(mandar_(c.email, txt_(A.boasvindas.assunto, c.nome), emailSimples_(A.boasvindas, c.nome, c.email)) ? new Date() : 'erro');
+      return;
+    }
+    if (A.volta.on && c.ultima_compra && voltas < 25) {
+      var sem = (agora - new Date(c.ultima_compra).getTime()) / 864e5;
+      if (sem >= A.volta.dias && (!c.volta_em || String(c.volta_em) < String(c.ultima_compra))) {
+        voltas++;
+        shC.getRange(c._linha, cv).setValue(mandar_(c.email, txt_(A.volta.assunto, c.nome), emailSimples_(A.volta, c.nome, c.email)) ? new Date().toISOString() : 'erro');
+      }
+    }
+  });
+}
+
+function testeAuto_(k) {
+  var A = automacoes_(), a = A[k]; if (!a) throw new Error('automação desconhecida');
+  var html;
+  if (k === 'avaliacao') html = emailAvaliacao_(configEmails_(), [{ email: '', nome: 'teste', produto_nome: 'peça de exemplo', produto_link: LOJA + '/', token: 'teste', foto: '' }]);
+  else if (k === 'carrinho1' || k === 'carrinho2') html = emailCarrinho_(a, { email: '', nome: 'teste', link: LOJA + '/', produtos: JSON.stringify([{ nome: 'peça de exemplo', preco: 129.9, qtd: 1, foto: '' }]) });
+  else html = emailSimples_(a, 'teste', '');
+  donos_().forEach(function (em) { MailApp.sendEmail({ to: em, subject: '[teste] ' + txt_(a.assunto, 'teste'), htmlBody: html, name: 'Lolita Store' }); });
+  return { ok: true, msg: 'teste enviado para ' + donos_().join(', ') };
+}
+
+function resultados_() {
+  var d30 = new Date(Date.now() - 30 * 864e5).toISOString(), r = { carrinhos: 0, recuperados: 0, valor: 0, boasvindas: 0, voltas: 0, pedidosAval: 0, avaliaram: 0 };
+  ler_('carrinhos').forEach(function (k) { if (String(k.criado) < d30) return; if (k.envio1) r.carrinhos++; if (k.status === 'voltou e comprou') { r.recuperados++; r.valor += Number(k.total) || 0; } });
+  ler_('clientes').forEach(function (c) { if (c.boasvindas_em && String(c.boasvindas_em) > d30) r.boasvindas++; if (c.volta_em && String(c.volta_em) > d30) r.voltas++; });
+  ler_('pedidos').forEach(function (o) { if (o.enviado_em && String(o.enviado_em) > d30) { r.pedidosAval++; if (o.avaliou) r.avaliaram++; } });
+  return r;
+}
