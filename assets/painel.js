@@ -591,7 +591,7 @@
       '.pv-rola{overflow-x:auto!important;scrollbar-width:none}.pv-rola::-webkit-scrollbar{display:none}.pv-rola .lo-reviews-track{animation:none!important;transform:none!important}' +
       '.pv-esta{position:relative;outline:2px solid #f49ec3;outline-offset:3px;border-radius:12px}.pv-esta:before{content:"esta";position:absolute;top:-11px;left:12px;z-index:2;background:#111;color:#fff;font:700 10px/1 Montserrat;letter-spacing:.06em;padding:4px 8px;border-radius:99px}' +
       '.pv-foto{aspect-ratio:3/4;background:#f4f4f4;border-radius:4px;overflow:hidden;margin:0 -16px 14px}.pv-foto img{width:100%;height:100%;object-fit:cover;display:block}' +
-      '.pv-carrega{display:block;width:100%;height:100%;background:linear-gradient(90deg,#f4f4f4,#fafafa,#f4f4f4);background-size:200% 100%;animation:pvc 1.2s infinite linear}@keyframes pvc{to{background-position:-200% 0}}' +
+      '.pv-carrega{display:block;width:100%;height:100%;background:#f1f1f1;animation:pvc 1s infinite alternate}@keyframes pvc{to{background:#f9f9f9}}' +
       '.pv-nome{font-size:16px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}.pv-preco{margin:0 0 16px;font-size:15px}.pv-preco s{color:#9a9a9a;font-size:13px;margin-right:4px}.pv-preco b{font-weight:700}' +
       '.pv-sem{color:#9a9a9a;font-size:12px;margin:6px 0 0}.pv-vazio{text-align:center;color:#9a9a9a;font-size:13px}' +
       '.lo-review-prod-img img{width:100%;height:100%;object-fit:cover;display:block}a{cursor:default}' +
@@ -808,14 +808,14 @@
   function verVideos(el) {
     var lista = S.vd.slice().sort(function (a, b) { return (Number(a.ordem) || 99) - (Number(b.ordem) || 99); });
     el.innerHTML = topo('vídeos', 'o carrossel de vídeos da home. mude a ordem com as setas.', '<button class="btn" type="button" data-novo>' + IC.mais.replace('<svg', '<svg width="14" height="14"') + 'novo vídeo</button>') +
-      (lista.length ? '<div class="videos">' + lista.map(function (v, i) {
+      '<div class="com-mapa"><div>' + (lista.length ? '<div class="videos">' + lista.map(function (v, i) {
         var midia = v.video ? '<video src="' + esc(v.video) + '"' + (v.capa ? ' poster="' + esc(v.capa) + '"' : '') + ' muted loop playsinline preload="metadata"></video>' : (v.capa ? '<img src="' + esc(v.capa) + '" alt="" loading="lazy">' : '');
         return '<div class="video' + (v.ativo === 'não' ? ' desligado' : '') + '" data-id="' + esc(v.id) + '"><div class="video-midia">' + midia + '<span class="ordem">' + (i + 1) + '</span></div>' +
           '<div class="video-info"><b>' + esc(v.titulo || 'sem título') + '</b>' + (v.link ? '<a href="' + esc(v.link) + '" target="_blank" rel="noopener">' + esc(nomePeca(v.link)) + '</a>' : '') +
           '<label class="chave"><input type="checkbox" data-ativo' + (v.ativo !== 'não' ? ' checked' : '') + '> no site</label>' +
           '<div class="acoes"><button class="icone" data-acao="cima" title="mover para a esquerda" aria-label="subir">' + IC.cima + '</button><button class="icone" data-acao="baixo" title="mover para a direita" aria-label="descer">' + IC.baixo + '</button>' +
           '<button class="icone" data-acao="editar" title="editar" aria-label="editar">' + IC.editar + '</button><button class="icone" data-acao="excluir" title="excluir" aria-label="excluir">' + IC.lixo + '</button></div></div></div>';
-      }).join('') + '</div>' : '<div class="vazio"><b>nenhum vídeo no painel ainda</b>enquanto não tiver vídeo aqui, o site continua mostrando os vídeos atuais.</div>');
+      }).join('') + '</div>' : '<div class="vazio"><b>nenhum vídeo no painel ainda</b>enquanto não tiver vídeo aqui, o site continua mostrando os vídeos atuais.</div>') + '</div>' + mapaAside('lolita_reels', 'Os vídeos aparecem nesta ordem no carrossel. Em cinza: o resto da página, que é da Nuvemshop.') + '</div>'; rolarMapa(el);
     $('[data-novo]', el).addEventListener('click', function () { editarVideo({ ativo: 'sim', cta: 'ver a peça' }); });
     $$('.video video', el).forEach(function (v) { v.parentNode.addEventListener('mouseenter', function () { v.play().catch(function () {}); }); v.parentNode.addEventListener('mouseleave', function () { v.pause(); }); });
     $$('.video[data-id]', el).forEach(function (card) {
@@ -1053,32 +1053,74 @@
       .catch(function (e) { barra.remove(); toast(e.message || 'não deu pra enviar', true); throw e; });
   }
 
-  /* ------------------------------------------------------------ tela: seções do site */
+  /* ------------------------------------------------------------ tela: seções do site
+     só as partes que o painel cuida. o resto da página continua sendo mexido na nuvemshop */
   var SECOES = [
-    ['announcement', 'faixa de aviso do topo', 'a frase fininha bem no alto do site'],
-    ['slider_1', 'banner principal', 'as fotos grandes do começo da página'],
-    ['featured-categories_1796990703575', 'categorias', 'os ícones de cropped, body, vestidos…'],
-    ['lolita_marquee_1', 'faixa rosa que passa', '"novidades toda semana | desconto no pix…"'],
-    ['products_2', 'primeira vitrine de peças', 'a fileira de produtos logo depois da faixa'],
-    ['lolita_countdown', 'promoções', 'a fileira de peças em promoção com o preço animado'],
-    ['lolita_reels', 'vídeos', 'o carrossel de vídeos (aba vídeos)'],
-    ['lolita_banners', 'banners das coleções', 'os banners grandes de cada coleção'],
-    ['icon-text_1796990082466', 'vantagens da loja', 'frete, pix, troca fácil…'],
-    ['lolita_look_1', 'gire o look', 'o banner com fotos que trocam (aba gire o look)'],
-    ['lolita_posts', 'as lolis amam', 'as fotos das clientes / do instagram'],
-    ['new_4', 'novidades', 'a vitrine de peças novas'],
-    ['lolita_reviews', 'avaliações da home', 'o carrossel "o que elas dizem"']
+    ['lolita_reels', 'Vídeos', 'O carrossel de vídeos (aba Vídeos)', 'videos'],
+    ['lolita_look_1', 'Gire o look', 'O banner com fotos que trocam (aba Gire o look)', 'look'],
+    ['lolita_reviews', 'Avaliações da home', 'O carrossel "o que elas dizem" (aba Avaliações)', 'avaliacoes']
   ];
+  /* a página inicial na ordem do site: as nossas em rosa, as da nuvemshop em cinza */
+  var MAPA_HOME = [
+    ['announcement', 'faixa de aviso', 18], ['slider_1', 'banner principal', 120], ['featured-categories_1796990703575', 'categorias', 40],
+    ['lolita_marquee_1', 'faixa que passa', 16], ['products_2', 'vitrine de peças', 70], ['lolita_countdown', 'promoções', 70],
+    ['lolita_reels', 'vídeos', 96], ['lolita_banners', 'banners das coleções', 80], ['icon-text_1796990082466', 'vantagens da loja', 30],
+    ['lolita_look_1', 'gire o look', 100], ['lolita_posts', 'as lolis amam', 60], ['new_4', 'novidades', 70], ['lolita_reviews', 'o que elas dizem', 90]
+  ];
+  function nosso(id) { return SECOES.some(function (s) { return s[0] === id; }); }
+  function miolo(id) {
+    if (id === 'lolita_reels') {
+      var vs = S.vd.filter(function (v) { return v.ativo !== 'não'; }).sort(function (a, b) { return (Number(a.ordem) || 99) - (Number(b.ordem) || 99); }).slice(0, 4);
+      return '<div class="mapa-fotos">' + (vs.length ? vs.map(function (v) { return '<i>' + (v.capa ? '<img src="' + esc(v.capa) + '" alt="">' : '') + '</i>'; }).join('') : '<i></i><i></i><i></i>') + '</div>';
+    }
+    if (id === 'lolita_look_1') {
+      var cs = ((S.look && S.look.celulas) || []).slice(0, 2);
+      return '<div class="mapa-fotos look">' + (cs.length ? cs.map(function (c) { var f = c.fotos && c.fotos[0]; return '<i>' + (f && typeof f === 'string' ? '<img src="' + esc(f) + '" alt="">' : '') + '</i>'; }).join('') : '<i></i><i></i>') + '</div>';
+    }
+    if (id === 'lolita_reviews') {
+      var av = S.av.filter(function (x) { return x.status === 'aprovada' && x.home !== 'não'; }).slice(0, 2);
+      return '<div class="mapa-av">' + (av.length ? av.map(function (x) { return '<i><b>★★★★★</b>' + esc(String(x.texto || '').slice(0, 40)) + '</i>'; }).join('') : '<i></i>') + '</div>';
+    }
+    return '';
+  }
+  function mapaHome(dest) {
+    return '<div class="celular"><div class="notch"></div><div class="tela mapa"><div class="mapa-topo"><img src="assets/logo.png" alt=""></div>' +
+      MAPA_HOME.map(function (m) {
+        var off = S.ocultar.indexOf(m[0]) > -1, n = nosso(m[0]);
+        return '<div class="mapa-bloco' + (n ? ' nosso' : '') + (m[0] === dest ? ' on' : '') + (off ? ' off' : '') + '" data-mapa="' + m[0] + '" style="min-height:' + m[2] + 'px">' +
+          '<span class="mapa-nome">' + m[1] + (off ? ' · escondida' : '') + (m[0] === dest ? ' · aqui' : '') + '</span>' + (n && !off ? miolo(m[0]) : '') + '</div>';
+      }).join('') + '</div></div>';
+  }
+  function mapaAside(dest, dica) {
+    return '<aside class="previa mapa-aside"><p class="rotulo"><span class="emo">' + EMO.celular + '</span>Onde fica na página inicial</p><div data-mapa-box>' + mapaHome(dest) + '</div>' +
+      '<p class="mapa-legenda"><span class="l-nosso"></span>Painel <span class="l-nuvem"></span>Nuvemshop</p>' +
+      '<p class="dica">' + (dica || 'Em rosa: o que você mexe aqui. Em cinza: o resto da página, que continua na Nuvemshop.') + '</p>' +
+      '<button type="button" class="btn leve" data-ao-vivo=""><span class="ponto"></span>Abrir o site de verdade</button></aside>';
+  }
+  function rolarMapa(raiz) {
+    var b = $('.mapa-bloco.on', raiz), t = b && b.closest('.tela'); if (!b || !t) return;
+    t.scrollTop = Math.max(0, b.offsetTop - t.clientHeight / 2 + b.offsetHeight / 2);
+  }
   function verSecoes(el) {
-    el.innerHTML = topo('seções do site', 'ligue ou desligue cada parte da página inicial. muda no site em cerca de 1 minuto.') +
-      '<div class="secoes">' + SECOES.map(function (s) {
+    var sel = S.secaoSel || SECOES[0][0];
+    el.innerHTML = topo('seções do site', 'Mostre ou esconda as partes da página inicial que o painel cuida. O resto continua na Nuvemshop.') +
+      '<div class="com-mapa"><div><div class="secoes">' + SECOES.map(function (s) {
         var on = S.ocultar.indexOf(s[0]) < 0;
-        return '<label class="secao' + (on ? '' : ' desligada') + '"><span><b>' + esc(s[1]) + '</b><small>' + esc(s[2]) + '</small></span>' +
-          '<span class="chave"><input type="checkbox" data-sec="' + esc(s[0]) + '"' + (on ? ' checked' : '') + '><em>' + (on ? 'aparece' : 'escondida') + '</em></span></label>';
-      }).join('') + '</div>';
+        return '<div class="secao' + (on ? '' : ' desligada') + (s[0] === sel ? ' escolhida' : '') + '" data-escolher="' + s[0] + '"><span><b>' + esc(s[1]) + '</b><small>' + esc(s[2]) + '</small>' +
+          '<button type="button" class="link" data-ir-aba="' + s[3] + '">Mexer no conteúdo ›</button></span>' +
+          '<label class="chave"><input type="checkbox" data-sec="' + esc(s[0]) + '"' + (on ? ' checked' : '') + '><em>' + (on ? 'aparece' : 'escondida') + '</em></label></div>';
+      }).join('') + '</div>' +
+      '<p class="nota-nuvem">As outras partes (banner principal, categorias, vitrines, faixa de aviso…) são da Nuvemshop: mude em <a href="' + NUVEM_ADMIN + '/themes" target="_blank" rel="noopener">Nuvemshop › Layout</a>.</p></div>' +
+      mapaAside(sel) + '</div>';
+    rolarMapa(el);
+    $$('[data-escolher]', el).forEach(function (c) {
+      c.addEventListener('click', function (e) { if (e.target.closest('input, label, button')) return; S.secaoSel = c.dataset.escolher; verSecoes(el); });
+    });
+    $$('[data-ir-aba]', el).forEach(function (b) { b.addEventListener('click', function () { S.aba = b.dataset.irAba; desenhar(); window.scrollTo(0, 0); }); });
     $$('[data-sec]', el).forEach(function (inp) {
       inp.addEventListener('change', function () {
         var id = inp.dataset.sec, antes = S.ocultar.slice(), ligou = inp.checked;
+        S.secaoSel = id;
         S.ocultar = S.ocultar.filter(function (x) { return x !== id; });
         if (!ligou) S.ocultar.push(id);
         verSecoes(el);
@@ -1201,7 +1243,7 @@
       '<div class="numero"><b>' + (R.carrinhos || 0) + '</b><span>lembretes de carrinho</span></div>' +
       '<div class="numero"><b>' + (R.avaliaram || 0) + '<small>/' + (R.pedidosAval || 0) + '</small></b><span>avaliaram pelo e-mail</span></div>' +
       '<div class="numero"><b>' + (r.assinantes || 0) + '</b><span>clientes que aceitam novidades</span></div></div>' +
-      '<div class="seg" role="tablist"><button type="button" data-sub="auto" class="' + (EM.sub === 'auto' ? 'ativo' : '') + '">automáticos</button><button type="button" data-sub="camp" class="' + (EM.sub === 'camp' ? 'ativo' : '') + '">campanha</button><button type="button" data-sub="marca" class="' + (EM.sub === 'marca' ? 'ativo' : '') + '">topo e rodapé</button></div>' +
+      '<div class="seg" role="tablist"><button type="button" data-sub="auto" class="' + (EM.sub === 'auto' ? 'ativo' : '') + '">Automáticos</button><button type="button" data-sub="camp" class="' + (EM.sub === 'camp' ? 'ativo' : '') + '">Enviar agora</button><button type="button" data-sub="marca" class="' + (EM.sub === 'marca' ? 'ativo' : '') + '">topo e rodapé</button></div>' +
       '<div class="em-corpo"></div>';
     $$('[data-sub]', el).forEach(function (b) { b.addEventListener('click', function () { EM.sub = b.dataset.sub; montaEmails(el); }); });
     var corpo = $('.em-corpo', el);
@@ -1216,14 +1258,15 @@
       var txt = { volta: 'clientes sumidas agora', recompra: 'clientes na hora de comprar de novo', boasvindas: 'clientes novas esperando' }[k] || 'sacolas abandonadas sendo acompanhadas';
       return '<span class="auto-quem"><b>' + n + '</b> ' + txt + '</span>';
     };
-    corpo.innerHTML = '<div class="auto-explica"><b>Tudo aqui é automático.</b> O painel olha a loja a cada hora, acha sozinho as clientes certas (quem abandonou a sacola, quem comprou, quem sumiu) e manda o e-mail. Você só liga ou desliga.</div>' +
+    corpo.innerHTML = '<div class="auto-explica"><b>Aqui não tem botão de enviar: estes vão sozinhos.</b> Ligou, pronto. A cada hora o painel olha a loja, acha as clientes certas (quem abandonou a sacola, quem comprou, quem sumiu) e manda. Para mandar um e-mail agora para todas, use <button type="button" class="link" data-ir-camp>Enviar agora</button>.</div>' +
       '<div class="autos">' + AUTOS.map(function (d) {
       var a = A[d[0]];
       return '<div class="auto' + (a.on ? '' : ' desligado') + '"><div class="auto-txt"><b>' + d[1] + '</b><small>' + d[2] + '</small><span class="auto-quando">' + (a.on ? 'sai sozinho ' + quando(d, a) : 'desligado: não sai nada') + (a.cupom ? ' · cupom ' + esc(a.cupom) : '') + '</span>' + quem(d[0]) + '</div>' +
         '<label class="chave"><input type="checkbox" data-on="' + d[0] + '"' + (a.on ? ' checked' : '') + '><em>' + (a.on ? 'ligado' : 'desligado') + '</em></label>' +
-        '<button type="button" class="btn leve auto-editar" data-editar="' + d[0] + '">mudar texto e ver</button></div>';
+        '<button type="button" class="btn leve auto-editar" data-editar="' + d[0] + '">ver o e-mail</button></div>';
     }).join('') + '</div>' +
       '<p class="sub nota-rodape">todo e-mail tem o link "não quero mais receber". quem clica não recebe mais nada.</p>';
+    var irc = $('[data-ir-camp]', corpo); if (irc) irc.addEventListener('click', function () { EM.sub = 'camp'; montaEmails(el); });
     $$('[data-on]', corpo).forEach(function (inp) {
       inp.addEventListener('change', function () {
         var k = inp.dataset.on, v = JSON.parse(JSON.stringify(A[k])); v.on = inp.checked;
