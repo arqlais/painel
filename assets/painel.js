@@ -52,9 +52,79 @@
     baixo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m10 6 6 6-6 6"/></svg>'
   };
   var ABAS = [['inicio', 'início'], ['avaliacoes', 'avaliações'], ['perguntas', 'perguntas'], ['videos', 'vídeos'], ['look', 'gire o look'], ['secoes', 'seções do site'], ['emails', 'e-mails']];
+  /* símbolos e explicação curta de cada parte (pra quem não é da área entender de cara) */
+  var EMO = { inicio: IC.inicio, avaliacoes: IC.avaliacoes, perguntas: IC.perguntas, videos: IC.videos, look: IC.look, secoes: IC.secoes, emails: IC.emails, site: IC.site, sair: IC.sairIc,
+    nuvem: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>',
+    atualizar: IC.girar, menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+    ajuda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.4M12 16.4v.1"/></svg>',
+    celular: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/></svg>',
+    sino: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5h-14z"/><path d="M10 20.5h4"/></svg>',
+    alerta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 3 20h18z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>' };
+  var DESC = {
+    inicio: 'resumo do dia', avaliacoes: 'aprovar o que as clientes escrevem', perguntas: 'responder dúvidas das clientes', videos: 'vídeos da página inicial',
+    look: 'banner que troca de foto', secoes: 'mostrar ou esconder partes do site', emails: 'e-mails automáticos e promoções'
+  };
+  var COMO = {
+    avaliacoes: [['', 'a cliente avalia a peça no site (ou pelo e-mail que a loja manda).'], ['', 'aparece aqui em "para aprovar". confira o texto e as fotos.'], ['', 'clique em aprovar: em segundos aparece na página da peça.']],
+    perguntas: [['', 'a cliente pergunta na página da peça.'], ['', 'você escreve a resposta aqui embaixo da pergunta.'], ['', 'a resposta aparece no site e vai pro e-mail dela.']],
+    videos: [['', 'grave ou escolha o vídeo no celular.'], ['', 'clique em "novo vídeo" e envie. o painel deixa leve sozinho.'], ['', 'use as setas para mudar a ordem no site.']],
+    look: [['', 'escolha as fotos do look.'], ['', 'o banner do site troca de foto sozinho.'], ['', 'clique em salvar e pronto.']],
+    secoes: [['', 'cada linha é uma parte da página inicial do site.'], ['', 'desligue a chavinha para esconder, ligue para mostrar.'], ['', 'muda no site em segundos.']],
+    emails: [['', 'os automáticos saem sozinhos: carrinho, boas-vindas, avaliação.'], ['', 'clique em um para mudar o texto, o botão ou ligar e desligar.'], ['', 'para promoção, crie uma campanha e mande pras clientes.']]
+  };
+  var NUVEM_ADMIN = 'https://storelolitas.lojavirtualnuvem.com.br/admin';
+
+  /* letra maiúscula onde deve ser: começo de frase e nomes (o painel é escrito em minúsculas por dentro) */
+  var NOMES = [[/\bnuvemshop\b/gi, 'Nuvemshop'], [/\blolita store\b/gi, 'Lolita Store'], [/\bgoogle\b/gi, 'Google'], [/\binstagram\b/gi, 'Instagram'], [/\bwhatsapp\b/gi, 'WhatsApp'],
+    [/\bgithub\b/gi, 'GitHub'], [/\bpix\b/g, 'Pix'], [/\bshopee\b/gi, 'Shopee'], [/\bshein\b/gi, 'Shein'], [/\bla[ií]s\b/g, 'Laís'], [/\btiktok\b/gi, 'TikTok'], [/\bhotmail\b/gi, 'Hotmail'], [/\bgmail\b/gi, 'Gmail']];
+  function cap(s) {
+    s = String(s == null ? '' : s);
+    if (/@|https?:|www\./i.test(s)) return s;
+    NOMES.forEach(function (n) { s = s.replace(n[0], n[1]); });
+    return s.replace(/^([^\p{L}\d]*)(\p{Ll})/u, function (m, a, b) { return a + b.toUpperCase(); })
+      .replace(/([.!?]\s+)(\p{Ll})/gu, function (m, a, b) { return a + b.toUpperCase(); });
+  }
+  var blocoCache = new WeakMap();
+  function ehBloco(el) {
+    if (blocoCache.has(el)) return blocoCache.get(el);
+    var d = getComputedStyle(el).display, r = d !== 'inline' && d !== 'contents';
+    blocoCache.set(el, r); return r;
+  }
+  function capitalizar(raiz) {
+    if (!raiz || raiz.nodeType !== 1) return;
+    if (raiz.closest && raiz.closest('.celular, .sem-cap')) return;
+    var w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, null), t, lista = [];
+    while ((t = w.nextNode())) lista.push(t);
+    lista.forEach(function (t) {
+      var v = t.nodeValue; if (!v || !/\p{L}/u.test(v)) return;
+      var pai = t.parentElement; if (!pai || pai.closest('textarea, script, style, .celular, .sem-cap, [contenteditable]')) return;
+      if (/@|https?:|www\./i.test(v)) return;
+      var bloco = pai; while (bloco && bloco !== raiz.ownerDocument.body && !ehBloco(bloco)) bloco = bloco.parentElement;
+      var antes = '';
+      if (bloco) { var w2 = document.createTreeWalker(bloco, NodeFilter.SHOW_TEXT, null), x; while ((x = w2.nextNode()) && x !== t) antes += x.nodeValue; }
+      var novo = v;
+      NOMES.forEach(function (n) { novo = novo.replace(n[0], n[1]); });
+      if (!/[\p{L}\d]/u.test(antes) || /[.!?]\s*$/.test(antes)) novo = novo.replace(/^([^\p{L}\d]*)(\p{Ll})/u, function (m, a, b) { return a + b.toUpperCase(); });
+      novo = novo.replace(/([.!?]\s+)(\p{Ll})/gu, function (m, a, b) { return a + b.toUpperCase(); });
+      if (novo !== v) t.nodeValue = novo;
+    });
+    $$('input[placeholder], textarea[placeholder]', raiz).forEach(function (i) { var p = cap(i.getAttribute('placeholder')); if (p !== i.getAttribute('placeholder')) i.setAttribute('placeholder', p); });
+    $$('[title], [aria-label]', raiz).forEach(function (i) { ['title', 'aria-label'].forEach(function (a) { var v = i.getAttribute(a); if (v && cap(v) !== v) i.setAttribute(a, cap(v)); }); });
+  }
+  var capFila = [], capPedido = false;
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) { m.addedNodes.forEach(function (n) { capFila.push(n.nodeType === 3 ? n.parentElement : n); }); if (m.type === 'characterData' && m.target.parentElement) capFila.push(m.target.parentElement); });
+    if (capPedido) return; capPedido = true;
+    requestAnimationFrame(function () { capPedido = false; var f = capFila; capFila = []; blocoCache = new WeakMap(); f.forEach(function (n) { if (n && n.isConnected) capitalizar(n); }); });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  var confirmaNativo = window.confirm.bind(window);
+  window.confirm = function (s) { return confirmaNativo(cap(s)); };
+  document.title = 'Painel · Lolita Store';
 
   /* ------------------------------------------------------------ conversa com o motor (Google) */
+  var SO_LER = { listar: 1, verFoto: 1, emailsInfo: 1, produtos: 1, contarClientes: 1, marca: 1, pedirCodigo: 1, entrar: 1 };
   function api(acao, dados) {
+    if (!SO_LER[acao]) vigia.mexeu = true;
     var corpo = Object.assign({ acao: acao, sessao: S.sessao }, dados || {});
     if (DEMO) return demo(acao, corpo);
     return fetch(API, { method: 'POST', body: JSON.stringify(corpo), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
@@ -69,11 +139,14 @@
   /* modo demonstração: tudo funciona, mas nada é salvo nem vai pro site */
   var DB = null;
   var AUTOS_DEMO = {
-    carrinho1: { on: true, horas: 1, assunto: 'esqueceu algo? sua sacola está te esperando', texto: 'oi, {nome}! vimos que você deixou algumas peças na sacola. separamos tudo pra você, é só voltar e finalizar.', botao: 'finalizar minha compra', cupom: '' },
-    carrinho2: { on: true, horas: 24, assunto: 'suas peças ainda estão aqui (mas por pouco tempo)', texto: 'oi, {nome}! as peças que você escolheu ainda estão na sua sacola, mas o estoque é pequeno. não deixa pra depois.', botao: 'voltar pra sacola', cupom: '' },
-    boasvindas: { on: true, assunto: 'bem-vinda à lolita store', texto: 'oi, {nome}! que bom ter você com a gente. aqui você encontra as novidades da semana primeiro. dá uma olhada no que acabou de chegar.', botao: 'ver novidades', link: '', cupom: '' },
-    avaliacao: { on: true, dias: 7, assunto: 'como ficou sua peça? conta pra gente', texto: 'oi, {nome}! esperamos que você esteja amando sua compra. sua opinião ajuda outras clientes a escolher: leva 1 minutinho e pode mandar foto também.' },
-    volta: { on: false, dias: 60, assunto: 'sentimos sua falta, {nome}', texto: 'oi, {nome}! faz um tempinho que você não passa por aqui, e chegou muita coisa nova. separamos as novidades pra você.', botao: 'ver o que chegou', link: '', cupom: '' }
+    carrinho1: { on: true, horas: 1, assunto: '🛍️ Esqueceu algo? Sua sacola está te esperando', titulo: 'Sua sacola está te esperando, {nome}! 🛍️', texto: 'Oi, {nome}! Vimos que você deixou algumas peças na sacola. Separamos tudo pra você: é só voltar e finalizar.', botao: 'Finalizar minha compra', cupom: '' },
+    carrinho2: { on: true, horas: 24, assunto: '⏰ Suas peças ainda estão aqui (mas por pouco tempo)', titulo: 'Ainda dá tempo, {nome}! ⏰', texto: 'Oi, {nome}! As peças que você escolheu ainda estão na sua sacola, mas o estoque é pequeno. Não deixa pra depois.', botao: 'Voltar pra sacola', cupom: '' },
+    carrinho3: { on: false, horas: 72, assunto: '✨ Última chamada: suas peças podem esgotar', titulo: 'Última chamada, {nome}! ✨', texto: 'Oi, {nome}! Esse é o nosso último lembrete: as peças da sua sacola podem esgotar a qualquer momento. Garanta as suas antes que acabem.', botao: 'Garantir minhas peças', cupom: '' },
+    obrigada: { on: false, horas: 1, assunto: '🛍️ Obrigada pela sua compra, {nome}!', titulo: 'Obrigada pela sua compra! 🛍️', texto: 'Oi, {nome}! Recebemos seu pedido e já estamos preparando tudo com muito carinho. Assim que ele for enviado, avisamos você.\n\nQualquer dúvida, é só responder este e-mail.', botao: 'Continuar comprando', link: '', cupom: '', produtos: [] },
+    boasvindas: { on: true, assunto: '✨ Bem-vinda à Lolita Store!', titulo: 'Que bom ter você aqui, {nome}! ✨', texto: 'Oi, {nome}! Que bom ter você com a gente. Aqui você fica sabendo das novidades da semana antes de todo mundo. Dá uma olhada no que acabou de chegar.', botao: 'Ver novidades', link: '', cupom: '', produtos: [] },
+    avaliacao: { on: true, dias: 7, assunto: '⭐ Como ficou sua peça? Conta pra gente', titulo: 'Como ficou sua peça? ⭐', texto: 'Oi, {nome}! Esperamos que você esteja amando sua compra. Sua opinião ajuda outras clientes a escolher: leva 1 minutinho e você pode mandar foto também.', botao: 'Avaliar minha peça' },
+    recompra: { on: false, dias: 30, assunto: '✨ Chegaram novidades que combinam com você', titulo: 'Chegaram novidades, {nome}! ✨', texto: 'Oi, {nome}! Desde a sua última compra chegaram peças novas que têm tudo a ver com você. Vem ver antes que esgotem!', botao: 'Ver novidades', link: '', cupom: '', produtos: [] },
+    volta: { on: false, dias: 60, assunto: '🎁 Sentimos sua falta, {nome}', titulo: 'Sentimos sua falta, {nome}! 🎁', texto: 'Oi, {nome}! Faz um tempinho que você não passa por aqui, e chegou muita coisa nova. Separamos as novidades pra você.', botao: 'Ver o que chegou', link: '', cupom: '', produtos: [] }
   };
   var EMAILS_PADRAO = { auto: true, dias: 7, assunto: 'como ficou sua peça? conta pra gente', texto: 'oi, {nome}! esperamos que você esteja amando sua compra. sua opinião ajuda outras clientes a escolher: leva 1 minutinho e pode mandar foto também.' };
   function demo(acao, b) {
@@ -115,6 +188,9 @@
             return ok({ ok: true, lista: unicos.map(function (l) { return { link: l, nome: nomePeca(l) }; }).filter(function (p) { return p.nome.indexOf(q) > -1; }).slice(0, 8) });
           }
           if (acao === 'responderEmail') return ok({ ok: true });
+          if (acao === 'produtosEmail') { var qq = String(b.q || '').toLowerCase(); return ok({ ok: true, ligada: true, lista: [{ id: 1, nome: "Vestido Aurora Tricot", foto: "videos/ursinho-rosa.jpg", preco: 129.9, precoDe: 159.9, precoTexto: "R$ 129,90", link: LOJA + "/" }, { id: 2, nome: "Body Canelado", foto: "", preco: 79.9, precoTexto: "R$ 79,90", link: LOJA + "/" }, { id: 3, nome: "Cropped Linho", foto: "", preco: 89.9, precoTexto: "R$ 89,90", link: LOJA + "/" }].filter(function (p) { return p.nome.toLowerCase().indexOf(qq) > -1; }) }); }
+          if (acao === 'marca') return ok({ ok: true, marca: DB.marca || { faixa: '', logo: '', cor: '#f49ec3', rodape: 'Lolita Store · Moda feminina', instagram: '', whatsapp: '', site: LOJA } });
+          if (acao === 'salvarMarca') { DB.marca = b.marca; return ok({ ok: true, marca: DB.marca }); }
           ok({ ok: true });
         } catch (e) { falha(e); }
       }, acao === 'arquivo' ? 900 : 260);
@@ -139,6 +215,34 @@
     };
   }
 
+
+  /* ------------------------------------------------------------ botão flutuante "atualizar" (só aparece quando chegou novidade) */
+  var vigia = { assin: '', mexeu: false, t: 0 };
+  function assinatura(r) {
+    var f = function (l) { return (l || []).map(function (x) { return x.id + ':' + (x.status || '') + ':' + (x.resposta ? 1 : 0) + ':' + (x.ativo || ''); }).join(','); };
+    return f(r.avaliacoes) + '|' + f(r.perguntas) + '|' + f(r.videos) + '|' + JSON.stringify(r.look || null) + '|' + JSON.stringify(r.ocultar || []);
+  }
+  function aplicar(r) { S.av = r.avaliacoes || []; S.pg = r.perguntas || []; S.vd = r.videos || []; S.look = r.look || null; S.ocultar = r.ocultar || []; S.loja = !!r.loja; S.emailsAuto = r.emailsAuto !== false; }
+  function vigiar() {
+    clearInterval(vigia.t);
+    vigia.t = setInterval(function () {
+      if (!S.sessao || document.visibilityState !== 'visible' || document.querySelector('.fundo-janela')) return;
+      api('listar').then(function (r) {
+        var a = assinatura(r);
+        if (vigia.mexeu || !vigia.assin) { vigia.mexeu = false; vigia.assin = a; return; }
+        if (a !== vigia.assin) mostrarNovidade(r, a);
+      }).catch(function () {});
+    }, 40000);
+  }
+  function mostrarNovidade(r, a) {
+    var b = document.getElementById('novidade');
+    if (!b) { b = document.createElement('button'); b.id = 'novidade'; b.type = 'button'; b.className = 'novidade'; document.body.appendChild(b); }
+    var antes = S.av.filter(function (x) { return x.status === 'pendente'; }).length + S.pg.filter(function (x) { return x.status === 'pendente'; }).length;
+    var depois = (r.avaliacoes || []).filter(function (x) { return x.status === 'pendente'; }).length + (r.perguntas || []).filter(function (x) { return x.status === 'pendente'; }).length;
+    b.innerHTML = '<span class="emo">' + EMO.atualizar + '</span>' + (depois > antes ? (depois - antes === 1 ? 'chegou 1 novidade' : 'chegaram ' + (depois - antes) + ' novidades') : 'tem coisa nova') + ' · <b>atualizar</b>';
+    b.onclick = function () { aplicar(r); vigia.assin = a; b.remove(); desenhar(); toast('painel atualizado'); };
+    requestAnimationFrame(function () { b.classList.add('on'); });
+  }
   /* ------------------------------------------------------------ início */
   function iniciar() {
     fetch('dados.json?v=' + Date.now(), { cache: 'no-store' })
@@ -210,6 +314,7 @@
         if (!S.av.some(function (x) { return x.status === 'pendente'; })) S.filtro.avaliacoes = 'aprovada';
         if (!S.pg.some(function (x) { return x.status === 'pendente'; })) S.filtro.perguntas = 'respondida';
       }
+      vigia.assin = assinatura(r); vigia.mexeu = false; vigiar();
       app.classList.remove('is-loading');
       desenhar();
     }).catch(function (e) { app.classList.remove('is-loading'); if (S.sessao) telaLogin(e.message); });
@@ -228,7 +333,7 @@
     var nav = function (cls) {
       return ABAS.map(function (a) {
         var k = n[a[0]];
-        return '<button type="button" data-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativo' : '') + '">' + IC[a[0]] + '<span>' + a[1] + '</span>' + (k ? '<span class="num">' + k + '</span>' : '') + '</button>';
+        return '<button type="button" data-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativo' : '') + '"><span class="emo" aria-hidden="true">' + EMO[a[0]] + '</span><span>' + a[1] + '<small>' + DESC[a[0]] + '</small></span>' + (k ? '<span class="num">' + k + '</span>' : '') + '</button>';
       }).join('');
     };
     var PRINC = ['inicio', 'avaliacoes', 'perguntas', 'emails'];
@@ -237,15 +342,15 @@
       ABAS.forEach(function (a) { if (PRINC.indexOf(a[0]) < 0) nMais += n[a[0]] || 0; });
       return ABAS.filter(function (a) { return PRINC.indexOf(a[0]) > -1; }).map(function (a) {
         var k = n[a[0]];
-        return '<button type="button" data-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativo' : '') + '">' + IC[a[0]] + '<span>' + a[1] + '</span>' + (k ? '<span class="num">' + k + '</span>' : '') + '</button>';
-      }).join('') + '<button type="button" data-mais class="' + (maisOn ? 'ativo' : '') + '">' + IC.mais + '<span>' + (maisOn ? ABAS.filter(function (a) { return a[0] === S.aba; })[0][1] : 'mais') + '</span>' + (nMais ? '<span class="num">' + nMais + '</span>' : '') + '</button>';
+        return '<button type="button" data-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativo' : '') + '"><span class="emo" aria-hidden="true">' + EMO[a[0]] + '</span><span>' + a[1] + '</span>' + (k ? '<span class="num">' + k + '</span>' : '') + '</button>';
+      }).join('') + '<button type="button" data-mais class="' + (maisOn ? 'ativo' : '') + '"><span class="emo" aria-hidden="true">' + (maisOn ? EMO[S.aba] : EMO.menu) + '</span><span>' + (maisOn ? ABAS.filter(function (a) { return a[0] === S.aba; })[0][1] : 'mais') + '</span>' + (nMais ? '<span class="num">' + nMais + '</span>' : '') + '</button>';
     };
     app.innerHTML =
       '<div class="casca">' +
       '<aside class="menu"><div class="menu-logo"><img src="assets/logo.png" alt="lolita store"><small>painel da loja</small></div>' +
       '<nav>' + nav() + '</nav>' +
-      '<div class="menu-pe"><a href="' + LOJA + '" target="_blank" rel="noopener">ver o site ↗</a><button class="link" type="button" data-sair>sair</button></div></aside>' +
-      '<div><header class="barra-mobile"><img src="assets/logo.png" alt="lolita store"><span><a href="' + LOJA + '" target="_blank" rel="noopener">ver o site ↗</a> &nbsp; <button class="link" type="button" data-sair>sair</button></span></header>' +
+      '<div class="menu-pe"><button class="link" type="button" data-sair><span class="emo">' + EMO.sair + '</span>sair do painel</button></div></aside>' +
+      '<div><header class="barra-mobile"><img src="assets/logo.png" alt="lolita store"><span><a href="' + LOJA + '" target="_blank" rel="noopener"><span class="emo">' + EMO.site + '</span>site</a></span></header>' +
       '<main class="conteudo" id="conteudo"></main></div>' +
       '<nav class="abas-mobile">' + navCel() + '</nav>' +
       '</div>';
@@ -256,8 +361,8 @@
       var f = document.createElement('div'); f.className = 'folha-fundo';
       f.innerHTML = '<div class="folha" role="dialog" aria-label="mais opções"><span class="folha-puxador"></span>' +
         ABAS.filter(function (a) { return PRINC.indexOf(a[0]) < 0; }).map(function (a) {
-          return '<button type="button" data-ir-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativo' : '') + '">' + IC[a[0]] + '<span>' + a[1] + '</span>' + (n[a[0]] ? '<span class="num">' + n[a[0]] + '</span>' : '') + '</button>';
-        }).join('') + '<a href="' + LOJA + '" target="_blank" rel="noopener">' + IC.site + '<span>ver o site</span></a><button type="button" data-sair-f>' + IC.sairIc + '<span>sair do painel</span></button></div>';
+          return '<button type="button" data-ir-aba="' + a[0] + '" class="' + (S.aba === a[0] ? 'ativo' : '') + '"><span class="emo" aria-hidden="true">' + EMO[a[0]] + '</span><span>' + a[1] + '</span>' + (n[a[0]] ? '<span class="num">' + n[a[0]] + '</span>' : '') + '</button>';
+        }).join('') + '<a href="' + LOJA + '" target="_blank" rel="noopener"><span class="emo">' + EMO.site + '</span><span>abrir o site</span></a><a href="' + NUVEM_ADMIN + '" target="_blank" rel="noopener"><span class="emo">' + EMO.nuvem + '</span><span>abrir a nuvemshop</span></a><button type="button" data-sair-f><span class="emo">' + EMO.sair + '</span><span>sair do painel</span></button></div>';
       document.body.appendChild(f);
       f.addEventListener('click', function (e) {
         var x = e.target.closest('[data-ir-aba]');
@@ -271,8 +376,23 @@
   }
 
   function topo(titulo, sub, botao) {
-    return '<div class="topo"><div><h1>' + titulo + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' + (botao || '') + '</div>';
+    var aba = S.aba, como = COMO[aba], fechado = false;
+    try { fechado = localStorage.getItem('lo-como-' + aba) === '0'; } catch (e) {}
+    return rapidos() +
+      '<div class="topo"><div><h1><span class="emo" aria-hidden="true">' + (EMO[aba] || '') + '</span>' + titulo + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' + (botao || '') + '</div>' +
+      (como ? (fechado ? '<div class="como-fechar"><span></span><button type="button" class="link" data-como="1"><span class="emo">' + EMO.ajuda + '</span>como funciona?</button></div>' :
+        '<div class="como-fechar"><b><span class="emo">' + EMO.ajuda + '</span>como funciona</b><button type="button" class="link" data-como="0">esconder ajuda</button></div><ol class="como">' +
+        como.map(function (p, i) { return '<li><span class="passo">' + (i + 1) + '</span><span>' + p[1] + '</span></li>'; }).join('') + '</ol>') : '');
   }
+  /* botões rápidos em todas as telas: abrir o site, abrir a nuvemshop e atualizar o painel */
+  function rapidos() {
+    return '<div class="rapidos"><a href="' + LOJA + '" target="_blank" rel="noopener"><span class="emo">' + EMO.site + '</span>abrir o site</a>' +
+      '<a href="' + NUVEM_ADMIN + '" target="_blank" rel="noopener"><span class="emo">' + EMO.nuvem + '</span>abrir a nuvemshop</a>' + '</div>';
+  }
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-como]');
+    if (c) { try { localStorage.setItem('lo-como-' + S.aba, c.dataset.como); } catch (x) {} desenhar(); return; }
+  });
 
   /* ------------------------------------------------------------ tela: início */
   function verInicio(el) {
@@ -288,18 +408,15 @@
       ['videos', 'vídeos', 'suba o vídeo do celular. o painel deixa leve sozinho.'], ['look', 'gire o look', 'escolha as fotos e o banner que troca de foto aparece no site.'],
       ['secoes', 'seções do site', 'esconda ou mostre partes da página inicial.'], ['emails', 'e-mails', 'pedido de avaliação automático e e-mails de novidades.']];
     var st = function (ok, sim, nao, ir) { return '<li class="' + (ok ? 'ok' : 'atencao') + '"' + (ir ? ' data-ir="' + ir + '"' : '') + '><i>' + (ok ? '✓' : '!') + '</i>' + (ok ? sim : nao) + '</li>'; };
-    el.innerHTML = topo(oi, 'o que precisa da sua atenção hoje') +
-      (guiaVisto ? '' : '<div class="guia"><div class="guia-topo"><b>primeira vez aqui? é bem simples:</b><button type="button" class="link" data-fechar-guia>entendi, fechar</button></div><ul>' +
-        GUIA.map(function (x) { return '<li><button type="button" data-ir="' + x[0] + '"><span class="ic">' + IC[x[0]] + '</span><b>' + x[1] + '</b><small>' + x[2] + '</small></button></li>'; }).join('') +
-        '</ul><p>tudo que você salva aqui aparece no site em segundos. não precisa mexer na nuvemshop.</p></div>') +
+    var contaAba = { avaliacoes: n.avaliacoes, perguntas: n.perguntas };
+    el.innerHTML = topo(oi + '!', 'o que você quer fazer hoje? é só tocar em um quadrinho.') +
+      '<div class="atalhos">' + ABAS.filter(function (a) { return a[0] !== 'inicio'; }).map(function (a) {
+        var k = contaAba[a[0]];
+        return '<button type="button" class="atalho" data-ir="' + a[0] + '"><span class="emo" aria-hidden="true">' + EMO[a[0]] + '</span><b>' + a[1] + '</b><small>' + DESC[a[0]] + '</small>' + (k ? '<span class="num" title="esperando você">' + k + '</span>' : '') + '</button>';
+      }).join('') + '</div>' +
       '<ul class="status-loja">' + st(true, 'painel ligado ao site', '', '') + st(S.loja, 'ligado aos pedidos da nuvemshop', 'ainda não ligado aos pedidos da nuvemshop (fale com a laís)', '') +
         st(S.loja && S.emailsAuto, 'pedido de avaliação sai sozinho', 'pedido de avaliação automático desligado', 'emails') + '</ul>' +
-      '<div class="numeros">' +
-      '<button class="numero' + (n.avaliacoes ? ' alerta' : '') + '" data-ir="avaliacoes"><b>' + n.avaliacoes + '</b><span>avaliações para aprovar</span></button>' +
-      '<button class="numero' + (n.perguntas ? ' alerta' : '') + '" data-ir="perguntas"><b>' + n.perguntas + '</b><span>perguntas sem resposta</span></button>' +
-      '<button class="numero" data-ir="videos"><b>' + noAr + '</b><span>vídeos no site</span></button>' +
-      '</div>' +
-      '<p class="secao-titulo">chegou agora</p>' +
+      '<p class="secao-titulo"><span class="emo">' + EMO.sino + '</span>chegou agora</p>' +
       (pend.length ? '<div class="lista">' + pend.map(function (p) {
         var o = p.o;
         return '<div class="cartao pendente"><div class="cartao-topo"><span class="selo pendente">' + (p.t === 'avaliacoes' ? 'avaliação' : 'pergunta') + '</span><b>' + esc(o.nome || 'cliente') + '</b>' + (p.t === 'avaliacoes' ? estrelas(o.nota) : '') + '<span class="data">' + data(o.data) + '</span></div>' +
@@ -337,9 +454,10 @@
     var lista = S.av.filter(function (x) { return x.status === S.filtro.avaliacoes && bate(x, ['nome', 'texto', 'produto_link', 'produto_nome']); });
     el.innerHTML = topo('avaliações', 'o que você aprova aparece no site: na página da peça e no carrossel da home.', '<button class="btn" type="button" data-nova>' + IC.mais.replace('<svg', '<svg width="14" height="14"') + 'adicionar avaliação</button>') +
       filtros('avaliacoes', [['pendente', 'para aprovar', c('pendente')], ['aprovada', 'no site', c('aprovada')], ['recusada', 'recusadas', c('recusada')]]) +
-      (lista.length ? '<div class="lista">' + lista.map(cartaoAvaliacao).join('') + '</div>' :
+      (lista.length ? comPrevia('<div class="lista">' + lista.map(cartaoAvaliacao).join('') + '</div>', previaAvaliacao(lista[0])) :
         '<div class="vazio"><b>' + (S.filtro.avaliacoes === 'pendente' ? 'nenhuma avaliação esperando' : 'nada por aqui') + '</b>' + (S.filtro.avaliacoes === 'pendente' ? 'quando uma cliente avaliar uma peça no site, ela aparece aqui.' : '') + '</div>');
     ligarFiltros(el, 'avaliacoes', verAvaliacoes);
+    ligarPrevia(el, lista, previaAvaliacao);
     $('[data-nova]', el).addEventListener('click', function () { editarAvaliacao({ status: 'aprovada', nota: 5, home: 'sim' }); });
     $$('.cartao[data-id]', el).forEach(function (card) {
       var o = S.av.filter(function (x) { return x.id === card.dataset.id; })[0];
@@ -359,6 +477,51 @@
     });
   }
 
+  /* ------------------------------------------------------------ prévia: como fica no site (celular) */
+  function celular(miolo) {
+    return '<div class="celular"><div class="notch"></div><div class="tela"><div class="site-topo"><img src="assets/logo.png" alt=""></div>' + miolo + '</div></div>';
+  }
+  function previaAvaliacao(o) {
+    if (!o) return celular('<p class="nada">Toque em uma avaliação para ver como ela aparece no site.</p>');
+    var fotos = String(o.foto || '').split(/\s+/).filter(Boolean).slice(0, 3);
+    var peca = o.produto_link ? '<div class="site-peca"><span class="ft"></span><b>' + esc(nomePeca(o.produto_link, o.produto_nome)) + '</b></div>' : '<div class="site-titulo">na página inicial</div>';
+    return celular(peca + '<div class="site-titulo">avaliações</div><div class="site-av">' +
+      '<span class="est">' + '★★★★★'.slice(0, Number(o.nota) || 5) + '<span style="color:#e3e3e3">' + '★★★★★'.slice(Number(o.nota) || 5) + '</span></span>' +
+      '<div class="quem"><span>' + esc(o.nome || 'cliente') + '</span><span>' + data(o.data) + '</span></div>' +
+      (o.verificada === 'sim' ? '<span class="verif">✓ compra verificada</span>' : '') +
+      '<p>' + esc(o.texto || '') + '</p>' + (fotos.length ? '<div class="fts">' + fotos.map(function (u) { return '<img src="' + esc(u) + '" alt="">'; }).join('') + '</div>' : '') +
+      (o.tamanho ? '<span class="quem">tamanho: ' + esc(o.tamanho) + '</span>' : '') + '</div>' +
+      (o.status !== 'aprovada' ? '<p class="nada" style="padding:14px 0 0">Ainda não está no site: aprove para aparecer.</p>' : ''));
+  }
+  function previaPergunta(o) {
+    if (!o) return celular('<p class="nada">Toque em uma pergunta para ver como ela aparece no site.</p>');
+    var peca = o.todas === 'sim' ? '<div class="site-titulo">aparece em todas as peças</div>' : (o.produto_link ? '<div class="site-peca"><span class="ft"></span><b>' + esc(nomePeca(o.produto_link, o.produto_nome)) + '</b></div>' : '');
+    return celular(peca + '<div class="site-titulo">perguntas e respostas</div><div class="site-pg"><span class="p">' + esc(o.pergunta || '') + '</span>' +
+      (o.resposta ? '<div class="r"><small>resposta da loja</small>' + esc(o.resposta) + '</div>' : '<p class="nada" style="padding:6px 0">Sem resposta ainda: ela só aparece no site depois que você responder.</p>') + '</div>');
+  }
+  function comPrevia(listaHtml, previaHtml) {
+    return '<div class="com-previa"><div>' + listaHtml + '</div><aside class="previa"><p class="rotulo"><span class="emo">' + EMO.celular + '</span>como aparece no site</p><div data-previa>' + previaHtml + '</div><p class="dica">Toque em outro item da lista para ver como ele fica.</p></aside></div>';
+  }
+  function ligarPrevia(el, lista, desenhaPrevia) {
+    $$('.cartao[data-id]', el).forEach(function (card) {
+      card.addEventListener('click', function (e) {
+        var o = lista.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!o) return;
+        if (e.target.closest('[data-ver-previa]')) {
+          var f = document.createElement('div'); f.className = 'fundo-janela janela-previa';
+          f.innerHTML = '<div class="janela"><h2>Como aparece no site</h2>' + desenhaPrevia(o) + '<div class="rodape"><button class="btn rosa" type="button">Fechar</button></div></div>';
+          f.addEventListener('click', function (ev) { if (ev.target === f || ev.target.closest('.rodape button')) f.remove(); });
+          document.body.appendChild(f); return;
+        }
+        if (e.target.closest('button, a, input, textarea, label')) return;
+        var alvo = $('[data-previa]', el); if (!alvo) return;
+        $$('.cartao.escolhido-previa', el).forEach(function (c) { c.classList.remove('escolhido-previa'); });
+        card.classList.add('escolhido-previa');
+        alvo.innerHTML = desenhaPrevia(o);
+      });
+    });
+    var primeiro = $('.cartao[data-id]', el); if (primeiro) primeiro.classList.add('escolhido-previa');
+  }
+
   function cartaoAvaliacao(o) {
     var urls = String(o.foto || '').split(/\s+/).filter(Boolean), pend = o.foto ? [] : String(o.foto_pendente || '').split(',').filter(Boolean);
     var foto = urls.length || pend.length ? '<div class="fotos-mini">' + urls.map(function (u, k) { return '<img class="foto-mini" data-acao="foto" data-k="' + k + '" src="' + esc(u) + '" alt="foto da cliente" loading="lazy">'; }).join('') +
@@ -375,7 +538,7 @@
       (o.status === 'pendente' ? '<button class="btn rosa" data-acao="aprovar">aprovar</button><button class="btn leve" data-acao="recusar">recusar</button>' : '') +
       (o.status === 'aprovada' ? '<button class="btn leve" data-acao="voltar">tirar do site</button>' : '') +
       (o.status === 'recusada' ? '<button class="btn leve" data-acao="aprovar">aprovar mesmo assim</button>' : '') +
-      '<span class="dir">' + (o.status === 'aprovada' ? '<label class="chave"><input type="checkbox" data-home' + (o.home !== 'não' ? ' checked' : '') + '> na home</label>' : '') +
+      '<span class="dir"><button class="link ver-previa" type="button" data-ver-previa><span class="emo">' + EMO.celular + '</span>ver como fica</button>' + (o.status === 'aprovada' ? '<label class="chave"><input type="checkbox" data-home' + (o.home !== 'não' ? ' checked' : '') + '> na home</label>' : '') +
       '<button class="icone" data-acao="editar" title="editar" aria-label="editar">' + IC.editar + '</button>' +
       '<button class="icone" data-acao="excluir" title="excluir" aria-label="excluir">' + IC.lixo + '</button></span>' +
       '</div></article>';
@@ -406,9 +569,10 @@
     var lista = S.pg.filter(mapa[S.filtro.perguntas] || fPend).filter(function (x) { return bate(x, ['nome', 'pergunta', 'resposta', 'produto_link']); });
     el.innerHTML = topo('perguntas', 'a resposta aparece na página da peça. as "frequentes" aparecem em todas as peças.', '<button class="btn" type="button" data-nova>' + IC.mais.replace('<svg', '<svg width="14" height="14"') + 'pergunta frequente</button>') +
       filtros('perguntas', [['pendente', 'sem resposta', c(fPend)], ['respondida', 'respondidas', c(fResp)], ['todas', 'frequentes', c(fTodas)], ['recusada', 'escondidas', c(fRec)]]) +
-      (lista.length ? '<div class="lista">' + lista.map(cartaoPergunta).join('') + '</div>' :
+      (lista.length ? comPrevia('<div class="lista">' + lista.map(cartaoPergunta).join('') + '</div>', previaPergunta(lista[0])) :
         '<div class="vazio"><b>' + (S.filtro.perguntas === 'pendente' ? 'nenhuma pergunta esperando' : 'nada por aqui') + '</b>' + (S.filtro.perguntas === 'pendente' ? 'quando uma cliente perguntar algo no site, aparece aqui.' : '') + '</div>');
     ligarFiltros(el, 'perguntas', verPerguntas);
+    ligarPrevia(el, lista, previaPergunta);
     $('[data-nova]', el).addEventListener('click', function () { editarPergunta({ status: 'respondida', todas: 'sim' }); });
     $$('.cartao[data-id]', el).forEach(function (card) {
       var o = S.pg.filter(function (x) { return x.id === card.dataset.id; })[0];
@@ -445,7 +609,7 @@
         :
         (o.resposta ? '<div class="resposta"><small>resposta da loja</small>' + esc(o.resposta) + '</div>' : '') +
         '<div class="acoes">' + (o.status === 'recusada' ? '<button class="btn leve" data-acao="mostrar">mostrar de novo</button>' : '<button class="btn leve" data-acao="esconder">esconder do site</button>') +
-        '<span class="dir"><button class="icone" data-acao="editar" title="editar" aria-label="editar">' + IC.editar + '</button><button class="icone" data-acao="excluir" title="excluir" aria-label="excluir">' + IC.lixo + '</button></span></div>') +
+        '<span class="dir"><button class="link ver-previa" type="button" data-ver-previa><span class="emo">' + EMO.celular + '</span>ver como fica</button><button class="icone" data-acao="editar" title="editar" aria-label="editar">' + IC.editar + '</button><button class="icone" data-acao="excluir" title="excluir" aria-label="excluir">' + IC.lixo + '</button></span></div>') +
       '</article>';
   }
 
@@ -735,23 +899,97 @@
 
   /* ------------------------------------------------------------ tela: e-mails */
   var AUTOS = [
-    ['carrinho1', 'carrinho abandonado', 'a cliente colocou peças na sacola e não finalizou. ela recebe as peças com foto e um botão que volta direto pra sacola.', 'horas', [1, 2, 3, 6], 'depois que ela sai do site'],
-    ['carrinho2', 'carrinho abandonado · 2º lembrete', 'se ela ainda não comprou, um segundo lembrete. bom lugar para um cupom.', 'horas', [12, 24, 48, 72], 'depois que ela sai do site'],
+    ['carrinho1', 'carrinho abandonado · 1º lembrete', 'a cliente colocou peças na sacola e não finalizou. ela recebe as peças com foto e um botão que volta direto pra sacola.', 'horas', [1, 2, 3, 6], 'depois que ela sai do site'],
+    ['carrinho2', 'carrinho abandonado · 2º lembrete', 'se ela ainda não comprou, um segundo lembrete. bom lugar para um cupom.', 'horas', [12, 24, 48], 'depois que ela sai do site'],
+    ['carrinho3', 'carrinho abandonado · última chamada', 'o último aviso, para quem ainda não voltou. use um cupom aqui se quiser.', 'horas', [48, 72, 96, 120], 'depois que ela sai do site'],
+    ['obrigada', 'obrigada pela compra', 'logo depois que o pagamento é aprovado. agradece e mostra outras peças para ela voltar.', 'horas', [1, 2, 6, 24], 'depois da compra'],
     ['boasvindas', 'boas-vindas', 'para quem acabou de se cadastrar na loja e aceitou receber novidades.', '', [], 'assim que ela se cadastra'],
     ['avaliacao', 'pedir avaliação', 'depois que o pedido chega, ela recebe um botão para avaliar cada peça, com foto. a avaliação ganha o selo compra verificada.', 'dias', [3, 5, 7, 10, 14], 'depois do envio do pedido'],
+    ['recompra', 'novidades para quem já comprou', 'um tempo depois da compra, mostra peças novas para ela comprar de novo.', 'dias', [15, 21, 30, 45], 'depois da última compra'],
     ['volta', 'sentimos sua falta', 'para quem comprou uma vez e sumiu. traz a cliente de volta com as novidades.', 'dias', [30, 45, 60, 90, 120], 'sem comprar']
   ];
-  var EM = { sub: 'auto' };
+  var EM = { sub: 'auto', marca: null, prods: {} };
+  /* prévia do e-mail com o cabeçalho e o rodapé que ela escolheu (fica igual ao que a cliente recebe) */
   function previaEmail(assunto, corpoHtml) {
-    return '<div class="email-previa"><div class="email-assunto"><small>assunto</small>' + assunto + '</div><div class="email-folha"><img src="assets/logo.png" alt="lolita store">' + corpoHtml + '</div></div>';
+    var m = EM.marca || {}, cor = m.cor || '#f49ec3';
+    var redes = [m.instagram ? 'Instagram' : '', m.whatsapp ? 'WhatsApp' : '', 'Loja'].filter(Boolean).join(' · ');
+    return '<div class="email-previa sem-cap"><div class="email-assunto"><small>Assunto</small>' + assunto + '</div><div class="email-folha">' +
+      (m.faixa ? '<div class="email-faixa" style="background:' + esc(cor) + '">' + esc(m.faixa) + '</div>' : '<div class="email-linha" style="background:' + esc(cor) + '"></div>') +
+      '<img src="' + esc(m.logo || 'assets/logo.png') + '" alt="Lolita Store">' + corpoHtml +
+      '<div class="email-rodape"><b>' + redes + '</b><span>' + esc(m.rodape || 'Lolita Store · Moda feminina').replace(/\n/g, '<br>') + '</span><small>Não quero mais receber e-mails</small></div></div></div>';
   }
-  var tNome = function (s) { return esc(s || '').replace(/\{nome\}/g, 'ana').replace(/\n/g, '<br>'); };
+  var tNome = function (s) { return esc(s || '').replace(/\{nome\}/g, 'Ana').replace(/\n/g, '<br>'); };
+  function cartoesPecas(ids) {
+    var l = (ids || []).map(function (id) { return EM.prods[id]; }).filter(Boolean);
+    if (!l.length) return '';
+    return '<div class="email-grade">' + l.map(function (p) {
+      return '<div class="email-peca">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<span class="email-foto"></span>') + '<b>' + esc(p.nome) + '</b>' +
+        (p.precoDe ? '<s>R$ ' + Number(p.precoDe).toFixed(2).replace('.', ',') + '</s>' : '') + '<span>' + esc(p.precoTexto || '') + '</span><em>Ver peça</em></div>';
+    }).join('') + '</div>';
+  }
   function corpoAuto(k, a) {
-    var cupom = a.cupom ? '<div class="email-cupom"><small>use o cupom</small><b>' + esc(a.cupom) + '</b></div>' : '';
-    var btn = '<p class="centro"><span class="email-btn">' + tNome(a.botao || 'avaliar ★★★★★') + '</span></p>';
-    if (k === 'avaliacao') return '<p>' + tNome(a.texto) + '</p><div class="email-item"><span class="email-foto"></span><div>vestido aurora tricot<br><span class="email-btn">avaliar ★★★★★</span></div></div>';
-    if (k === 'carrinho1' || k === 'carrinho2') return '<p>' + tNome(a.texto) + '</p><div class="email-item"><span class="email-foto"></span><div>vestido aurora tricot</div><b>R$ 129,90</b></div>' + cupom + btn;
-    return '<p>' + tNome(a.texto) + '</p>' + cupom + btn;
+    var cupom = a.cupom ? '<div class="email-cupom"><small>Use o cupom</small><b>' + esc(a.cupom) + '</b></div>' : '';
+    var tit = a.titulo ? '<h4>' + tNome(a.titulo) + '</h4>' : '';
+    var btn = '<p class="centro"><span class="email-btn">' + tNome(a.botao || 'Avaliar minha peça') + '</span></p>';
+    var exemplo = '<div class="email-item"><span class="email-foto"></span><div>Vestido Aurora Tricot</div><b>R$ 129,90</b></div>';
+    if (k === 'avaliacao') return tit + '<p>' + tNome(a.texto) + '</p><div class="email-item"><span class="email-foto"></span><div>Vestido Aurora Tricot<br><span class="email-btn">' + tNome(a.botao || 'Avaliar minha peça') + '</span></div></div>';
+    if (/^carrinho/.test(k)) return tit + '<p>' + tNome(a.texto) + '</p>' + exemplo + cupom + btn;
+    return tit + '<p>' + tNome(a.texto) + '</p>' + cupom + btn + cartoesPecas(a.produtos);
+  }
+  /* escolher peças da loja para mostrar no e-mail (até 6) */
+  function escolherPecas(caixa, ids, mudou) {
+    ids = (ids || []).slice();
+    caixa.innerHTML = '<div class="pecas-escolhidas"></div><div class="pecas-busca"><input type="search" placeholder="Buscar peça pelo nome (ou deixe vazio para ver as novidades)"><button type="button" class="btn leve">Buscar</button></div><div class="pecas-lista"></div>';
+    var inp = $('input', caixa), lista = $('.pecas-lista', caixa), esc2 = $('.pecas-escolhidas', caixa);
+    function pinta() {
+      esc2.innerHTML = ids.length ? ids.map(function (id) { var p = EM.prods[id] || { nome: 'Peça ' + id };
+        return '<span class="peca-chip">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '') + esc(p.nome) + '<button type="button" data-tirar="' + id + '" aria-label="tirar">×</button></span>'; }).join('') :
+        '<small class="dica">Nenhuma peça escolhida. Busque abaixo e toque para adicionar (até 6).</small>';
+      $$('[data-tirar]', esc2).forEach(function (b) { b.addEventListener('click', function () { ids = ids.filter(function (x) { return String(x) !== b.dataset.tirar; }); pinta(); mudou(ids); }); });
+      $$('[data-por]', lista).forEach(function (b) { b.classList.toggle('on', ids.some(function (x) { return String(x) === b.dataset.por; })); });
+    }
+    function busca() {
+      lista.innerHTML = '<small class="dica">Buscando…</small>';
+      api('produtosEmail', { q: inp.value.trim() }).then(function (r) {
+        if (!r.ligada) { lista.innerHTML = '<small class="dica">A loja ainda não está ligada à Nuvemshop.</small>'; return; }
+        (r.lista || []).forEach(function (p) { EM.prods[p.id] = p; });
+        lista.innerHTML = (r.lista || []).length ? r.lista.map(function (p) {
+          return '<button type="button" class="peca-opcao" data-por="' + p.id + '">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="" loading="lazy">' : '<span class="email-foto"></span>') + '<b>' + esc(p.nome) + '</b><span>' + esc(p.precoTexto || '') + '</span></button>';
+        }).join('') : '<small class="dica">' + esc(r.msg || 'Nenhuma peça encontrada.') + '</small>';
+        $$('[data-por]', lista).forEach(function (b) { b.addEventListener('click', function () {
+          var id = isNaN(+b.dataset.por) ? b.dataset.por : +b.dataset.por, tem = ids.some(function (x) { return String(x) === b.dataset.por; });
+          if (tem) ids = ids.filter(function (x) { return String(x) !== b.dataset.por; });
+          else { if (ids.length >= 6) { toast('Até 6 peças por e-mail.', true); return; } ids.push(id); }
+          pinta(); mudou(ids);
+        }); });
+        pinta();
+      }).catch(function (er) { lista.innerHTML = '<small class="dica">' + esc(er.message) + '</small>'; });
+    }
+    $('button.btn', caixa).addEventListener('click', busca);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); busca(); } });
+    pinta(); busca();
+  }
+  /* cabeçalho e rodapé dos e-mails */
+  function montaMarca(corpo, el) {
+    var m = EM.marca || {};
+    var campo = function (nome, rot, v, extra, dica) { return '<label class="campo"><span>' + rot + '</span><input name="' + nome + '" value="' + esc(v || '') + '"' + (extra || '') + '>' + (dica ? '<small class="dica">' + dica + '</small>' : '') + '</label>'; };
+    corpo.innerHTML = '<p class="sub">O topo e o rodapé que aparecem em todos os e-mails da loja.</p><form class="ed-auto form-marca"><div class="ed-auto-campos">' +
+      campo('faixa', 'faixa no topo (opcional)', m.faixa, ' maxlength="90" placeholder="ex.: Frete grátis acima de R$ 299"', 'Uma frase curta numa faixa colorida bem no topo. Deixe vazio para não ter faixa.') +
+      '<label class="campo"><span>cor da faixa e dos botões</span><div class="cor-linha"><input type="color" name="cor" value="' + esc(m.cor || '#f49ec3') + '"><button type="button" class="link" data-cor-padrao>voltar para o rosa da loja</button></div></label>' +
+      campo('logo', 'logo (link da imagem, opcional)', m.logo, ' placeholder="deixe vazio para usar o logo da loja"') +
+      '<label class="campo"><span>texto do rodapé</span><textarea name="rodape" rows="3" maxlength="300">' + esc(m.rodape || '') + '</textarea></label>' +
+      campo('instagram', 'Instagram (opcional)', m.instagram, ' placeholder="@lolitastore"') +
+      campo('whatsapp', 'WhatsApp (opcional)', m.whatsapp, ' inputmode="tel" placeholder="DDD + número, ex.: 11999998888"') +
+      '<div class="acoes"><button class="btn rosa" type="submit">salvar</button></div></div><div class="ed-auto-previa"></div></form>';
+    var f = $('form', corpo);
+    var ler = function () { return { faixa: f.faixa.value.trim(), cor: f.cor.value, logo: f.logo.value.trim(), rodape: f.rodape.value.trim(), instagram: f.instagram.value.trim(), whatsapp: f.whatsapp.value.trim(), site: m.site || LOJA }; };
+    var pv = function () { var velho = EM.marca; EM.marca = ler(); $('.ed-auto-previa', f).innerHTML = previaEmail('✨ Chegou coleção nova', '<h4>Novidades da semana</h4><p>Oi, Ana! Chegaram peças lindas que têm tudo a ver com você.</p><p class="centro"><span class="email-btn" style="background:' + esc(f.cor.value) + '">Ver no site</span></p>'); EM.marca = velho; };
+    f.addEventListener('input', pv); pv();
+    $('[data-cor-padrao]', f).addEventListener('click', function () { f.cor.value = '#f49ec3'; pv(); });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      api('salvarMarca', { marca: ler() }).then(function (r) { EM.marca = r.marca; toast('Topo e rodapé salvos'); montaMarca(corpo, el); }).catch(function (er) { toast(er.message, true); });
+    });
   }
   function quando(def, a) {
     if (!def[3]) return def[5];
@@ -760,7 +998,7 @@
   }
   function verEmails(el) {
     el.innerHTML = topo('e-mails', 'tudo sai sozinho. você só liga, desliga e muda o texto se quiser.') + '<p class="carregando">carregando…</p>';
-    api('emailsInfo', {}).then(function (r) { S.em = r; montaEmails(el); }).catch(function (er) { el.innerHTML = topo('e-mails', '') + '<p class="aviso">' + esc(er.message) + '</p>'; });
+    Promise.all([api('emailsInfo', {}), EM.marca ? Promise.resolve({ marca: EM.marca }) : api('marca', {}).catch(function () { return {}; })]).then(function (x) { S.em = x[0]; EM.marca = x[1].marca || null; montaEmails(el); }).catch(function (er) { el.innerHTML = topo('e-mails', '') + '<p class="aviso">' + esc(er.message) + '</p>'; });
   }
   function montaEmails(el) {
     var r = S.em, A = r.automacoes, R = r.resultados || {};
@@ -772,11 +1010,11 @@
       '<div class="numero"><b>' + (R.carrinhos || 0) + '</b><span>lembretes de carrinho</span></div>' +
       '<div class="numero"><b>' + (R.avaliaram || 0) + '<small>/' + (R.pedidosAval || 0) + '</small></b><span>avaliaram pelo e-mail</span></div>' +
       '<div class="numero"><b>' + (r.assinantes || 0) + '</b><span>clientes que aceitam novidades</span></div></div>' +
-      '<div class="seg" role="tablist"><button type="button" data-sub="auto" class="' + (EM.sub === 'auto' ? 'ativo' : '') + '">automáticos</button><button type="button" data-sub="camp" class="' + (EM.sub === 'camp' ? 'ativo' : '') + '">campanha</button></div>' +
+      '<div class="seg" role="tablist"><button type="button" data-sub="auto" class="' + (EM.sub === 'auto' ? 'ativo' : '') + '">automáticos</button><button type="button" data-sub="camp" class="' + (EM.sub === 'camp' ? 'ativo' : '') + '">campanha</button><button type="button" data-sub="marca" class="' + (EM.sub === 'marca' ? 'ativo' : '') + '">topo e rodapé</button></div>' +
       '<div class="em-corpo"></div>';
     $$('[data-sub]', el).forEach(function (b) { b.addEventListener('click', function () { EM.sub = b.dataset.sub; montaEmails(el); }); });
     var corpo = $('.em-corpo', el);
-    if (EM.sub === 'auto') montaAutos(corpo, A, el); else montaCampanha(corpo, r, el);
+    if (EM.sub === 'auto') montaAutos(corpo, A, el); else if (EM.sub === 'marca') montaMarca(corpo, el); else montaCampanha(corpo, r, el);
   }
   function montaAutos(corpo, A, el) {
     corpo.innerHTML = '<div class="autos">' + AUTOS.map(function (d) {
@@ -802,15 +1040,19 @@
       '<div class="ed-auto"><div class="ed-auto-campos">' +
       (d[3] ? '<label class="campo"><span>quando sai</span><select name="n">' + d[4].map(function (n) { return '<option value="' + n + '"' + (n === +a[d[3]] ? ' selected' : '') + '>' + n + ' ' + (d[3] === 'horas' ? (n === 1 ? 'hora' : 'horas') : 'dias') + ' ' + d[5] + '</option>'; }).join('') + '</select></label>' : '') +
       campo('assunto', 'assunto', a.assunto, ' maxlength="120"') +
+      (a.titulo !== undefined ? campo('titulo', 'título grande', a.titulo, ' maxlength="120"') : '') +
       '<label class="campo"><span>texto <small>({nome} vira o nome da cliente)</small></span><textarea name="texto" rows="5" maxlength="1500">' + esc(a.texto) + '</textarea></label>' +
       (a.botao !== undefined ? campo('botao', 'texto do botão', a.botao, ' maxlength="40"') : '') +
       (a.cupom !== undefined ? campo('cupom', 'cupom (opcional)', a.cupom, ' maxlength="30" placeholder="ex.: VOLTA10" style="text-transform:uppercase"') + '<small class="dica">crie o cupom antes na nuvemshop (descontos → cupons). deixe vazio se não quiser dar desconto.</small>' : '') +
       (a.link !== undefined ? campo('link', 'link do botão (opcional)', a.link, ' placeholder="' + LOJA + '/"') : '') +
+      (a.produtos !== undefined ? '<div class="campo"><span>peças para mostrar no e-mail (opcional)</span><div class="pecas" data-pecas></div></div>' : '') +
       '</div><div class="ed-auto-previa"></div></div>' +
       '<div class="rodape"><button type="button" class="btn leve" data-fechar>cancelar</button><button type="button" class="btn leve" data-teste>mandar teste pra mim</button><button type="submit" class="btn rosa">salvar</button></div>',
       function (f, fecha) {
         var ler = function () {
           var v = { on: a.on, assunto: f.assunto.value.trim(), texto: f.texto.value.trim() };
+          if (f.titulo) v.titulo = f.titulo.value.trim();
+          if (a.produtos !== undefined) v.produtos = pecasAuto.slice();
           if (d[3]) v[d[3]] = +f.n.value;
           if (f.botao) v.botao = f.botao.value.trim();
           if (f.cupom) v.cupom = f.cupom.value.trim().toUpperCase();
@@ -818,7 +1060,9 @@
           return v;
         };
         var pv = function () { var v = ler(); $('.ed-auto-previa', f).innerHTML = previaEmail(tNome(v.assunto), corpoAuto(k, v)); };
+        var pecasAuto = (a.produtos || []).slice();
         f.addEventListener('input', pv); f.addEventListener('change', pv); pv();
+        var cxP = $('[data-pecas]', f); if (cxP) escolherPecas(cxP, pecasAuto, function (l) { pecasAuto = l; pv(); });
         var salvar = function () { return api('salvarAuto', { chave: k, config: ler() }).then(function (x) { S.em.automacoes = x.automacoes; return x; }); };
         $('[data-teste]', f).addEventListener('click', function () {
           var b = this; b.disabled = true; b.textContent = 'enviando…';
@@ -832,7 +1076,7 @@
       });
   }
   function montaCampanha(corpo, r, el) {
-    var camp = { imagem: '' };
+    var camp = { imagem: '', produtos: [] };
     corpo.innerHTML = '<p class="sub">um e-mail de novidades, promoção ou coleção nova. vai só para as ' + (r.assinantes || 'clientes') + ' clientes que aceitaram receber novidades. sai sozinho, cerca de 90 por dia.</p>' +
       '<form id="f-camp" class="form-emails">' +
       '<label class="campo"><span>assunto</span><input name="assunto" maxlength="120" placeholder="ex.: chegou coleção nova"></label>' +
@@ -840,6 +1084,7 @@
       '<label class="campo"><span>título</span><input name="titulo" maxlength="120" placeholder="ex.: novidades da semana"></label>' +
       '<label class="campo"><span>texto <small>({nome} vira o nome da cliente)</small></span><textarea name="texto" rows="5" maxlength="3000"></textarea></label>' +
       '<label class="campo"><span>cupom (opcional)</span><input name="cupom" maxlength="30" placeholder="crie antes na nuvemshop" style="text-transform:uppercase"></label>' +
+      '<div class="campo"><span>peças para mostrar (opcional, até 6)</span><div class="pecas" data-pecas-camp></div></div>' +
       '<div class="duas"><label class="campo"><span>texto do botão</span><input name="botao" maxlength="40" value="ver no site"></label>' +
       '<label class="campo"><span>link do botão</span><input name="link" value="' + LOJA + '/"></label></div>' +
       '<p class="secao-titulo">como vai ficar</p><div class="prev-camp"></div>' +
@@ -849,12 +1094,13 @@
       }).join('') + '</ul>' : '');
     var fc = $('#f-camp', corpo);
     function pCamp() {
-      var cupom = fc.cupom.value.trim() ? '<div class="email-cupom"><small>use o cupom</small><b>' + esc(fc.cupom.value.trim().toUpperCase()) + '</b></div>' : '';
+      var cupom = fc.cupom.value.trim() ? '<div class="email-cupom"><small>Use o cupom</small><b>' + esc(fc.cupom.value.trim().toUpperCase()) + '</b></div>' : '';
       $('.prev-camp', corpo).innerHTML = previaEmail(tNome(fc.assunto.value || '(sem assunto)'), (camp.imagem ? '<img class="email-img" src="' + esc(camp.imagem) + '" alt="">' : '') +
         (fc.titulo.value ? '<h4>' + tNome(fc.titulo.value) + '</h4>' : '') + '<p>' + (tNome(fc.texto.value) || '<i>escreva o texto…</i>') + '</p>' + cupom +
-        (fc.link.value ? '<p class="centro"><span class="email-btn">' + esc(fc.botao.value || 'ver no site') + '</span></p>' : ''));
+        (fc.link.value ? '<p class="centro"><span class="email-btn">' + esc(fc.botao.value || 'Ver no site') + '</span></p>' : '') + cartoesPecas(camp.produtos));
     }
     fc.addEventListener('input', pCamp); pCamp();
+    escolherPecas($('[data-pecas-camp]', corpo), [], function (l) { camp.produtos = l; pCamp(); });
     var inpImg = $('.envio-camp input', corpo);
     $('[data-img]', corpo).addEventListener('click', function () { inpImg.click(); });
     inpImg.addEventListener('change', function () {
@@ -868,7 +1114,7 @@
     });
     var dadosCamp = function () {
       var t = fc.texto.value.trim(), cp = fc.cupom.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-      return { assunto: fc.assunto.value.trim(), titulo: fc.titulo.value.trim(), texto: t + (cp ? '\n\nuse o cupom ' + cp : ''), imagem: camp.imagem, botao: fc.botao.value.trim(), link: fc.link.value.trim() };
+      return { assunto: fc.assunto.value.trim(), titulo: fc.titulo.value.trim(), texto: t, cupom: cp, produtos: camp.produtos.slice(), imagem: camp.imagem, botao: fc.botao.value.trim(), link: fc.link.value.trim() };
     };
     $('[data-teste-camp]', corpo).addEventListener('click', function () {
       var d = dadosCamp(); d.teste = true;
