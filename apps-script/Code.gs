@@ -584,7 +584,12 @@ function nsRetorno_(e) {
     payload: JSON.stringify({ client_id: p.getProperty('NS_APP_ID'), client_secret: p.getProperty('NS_SECRET'), grant_type: 'authorization_code', code: e.parameter.code })
   });
   var d = {}; try { d = JSON.parse(r.getContentText()); } catch (x) {}
-  if (!d.access_token) return pagina_('não deu certo', 'a nuvemshop não liberou o acesso (' + r.getResponseCode() + '). tente de novo.');
+  if (!d.access_token) {
+    var motivo = String(d.error_description || d.error || d.message || d.description || r.getContentText().slice(0, 120)).replace(/[<>&]/g, '');
+    console.log('nuvemshop token: ' + r.getResponseCode() + ' ' + motivo);
+    var dica = /client|secret|credential/i.test(motivo) ? ' parece que a chave (client secret) colada não é a certa: use "ligar com a nuvemshop" de novo e cole o client secret do app.' : ' tente de novo pelo link da planilha.';
+    return pagina_('não deu certo', 'a nuvemshop não liberou o acesso (' + r.getResponseCode() + ': ' + motivo + ').' + dica);
+  }
   p.setProperty('NS_TOKEN', d.access_token); p.setProperty('NS_LOJA', String(d.user_id || d.store_id));
   p.deleteProperty('NS_ESTADO');
   return pagina_('pronto, loja ligada!', 'o painel agora vê os pedidos da loja. pode fechar esta página.');
