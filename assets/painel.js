@@ -205,6 +205,11 @@
     app.classList.add('is-loading'); app.innerHTML = '';
     api('listar').then(function (r) {
       S.av = r.avaliacoes || []; S.pg = r.perguntas || []; S.vd = r.videos || []; S.look = r.look || null; S.ocultar = r.ocultar || []; S.loja = !!r.loja; S.emailsAuto = r.emailsAuto !== false;
+      /* sem nada esperando aprovação: abre mostrando o que já está no site (senão parece que não tem nenhuma) */
+      if (!S.filtroEscolhido) {
+        if (!S.av.some(function (x) { return x.status === 'pendente'; })) S.filtro.avaliacoes = 'aprovada';
+        if (!S.pg.some(function (x) { return x.status === 'pendente'; })) S.filtro.perguntas = 'respondida';
+      }
       app.classList.remove('is-loading');
       desenhar();
     }).catch(function (e) { app.classList.remove('is-loading'); if (S.sessao) telaLogin(e.message); });
@@ -313,7 +318,7 @@
     }).join('') + '<label class="busca"><span class="sr">buscar</span><input type="search" placeholder="buscar" value="' + esc(S.busca) + '"></label></div>';
   }
   function ligarFiltros(el, tipo, redesenhar) {
-    $$('[data-filtro]', el).forEach(function (b) { b.addEventListener('click', function () { S.filtro[tipo] = b.dataset.filtro; redesenhar(el); }); });
+    $$('[data-filtro]', el).forEach(function (b) { b.addEventListener('click', function () { S.filtroEscolhido = true; S.filtro[tipo] = b.dataset.filtro; redesenhar(el); }); });
     var busca = $('.busca input', el);
     busca.addEventListener('input', function () {
       S.busca = busca.value; var pos = busca.selectionStart;

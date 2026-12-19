@@ -632,7 +632,8 @@ function rotina() {
   var lock = LockService.getDocumentLock(); if (!lock || !lock.tryLock(1000)) return;
   try {
     if (nsLigada_()) {
-      var passo = function (f) { try { f(); } catch (e) { console.log('rotina: ' + e); if (/quota|limit|cota/i.test(String(e))) throw e; } };
+      var inicio = Date.now();
+      var passo = function (f) { if (Date.now() - inicio > 270e3) return; try { f(); } catch (e) { console.log('rotina: ' + e); if (/quota|limit|cota/i.test(String(e))) throw e; } };
       passo(buscarCompras_); passo(buscarPedidos_); passo(buscarCarrinhos_); passo(buscarClientes_);
       if (configEmails_().auto) passo(pedirAvaliacoes_);
       passo(enviarAutomaticos_);
@@ -644,7 +645,7 @@ function rotina() {
 function buscarPedidos_() {
   var p = PropertiesService.getScriptProperties();
   var desde = p.getProperty('NS_DESDE') || new Date(Date.now() - 20 * 864e5).toISOString();
-  var vistos = {}; ler_('pedidos').forEach(function (o) { vistos[o.pedido + '_' + o.produto_id] = 1; });
+  var tp = tabela_('pedidos'), iP = tp.col('pedido'), iPr = tp.col('produto_id'), vistos = {}; tp.vals.forEach(function (l) { vistos[l[iP] + '_' + l[iPr]] = 1; });
   var agora = new Date();
   for (var pag = 1; pag <= 10; pag++) {
     var l = ns_('orders?shipping_status=fulfilled&updated_at_min=' + encodeURIComponent(desde) + '&per_page=50&page=' + pag + '&fields=id,number,contact_email,contact_name,customer,products,status');
@@ -659,12 +660,13 @@ function buscarPedidos_() {
         if (feitos[pr.product_id] || vistos[o.id + '_' + pr.product_id]) return;
         feitos[pr.product_id] = 1;
         var info = linkProduto_(pr.product_id);
-        adicionar_('pedidos', { token: Utilities.getUuid().replace(/-/g, '').slice(0, 16), pedido: o.id, numero: o.number, email: email, nome: nome,
+        tp.add({ token: Utilities.getUuid().replace(/-/g, '').slice(0, 16), pedido: o.id, numero: o.number, email: email, nome: nome,
           produto_id: pr.product_id, produto_nome: String(pr.name || info.nome || '').toLowerCase(), produto_link: info.link, foto: pr.image && pr.image.src || '', visto_em: agora, enviado_em: '', avaliou: '' });
       });
     });
     if (l.length < 50) break;
   }
+  salvarTabela_(tp);
   p.setProperty('NS_DESDE', new Date(Date.now() - 3600e3).toISOString());
 }
 
@@ -877,14 +879,29 @@ function emailSimples_(a, nome, email, link) {
 }
 
 /* compras pagas: atualiza "última compra" e marca carrinhos que viraram venda */
+/* lê a aba inteira uma vez, muda na memória e grava tudo de uma vez (rápido mesmo com milhares de clientes) */
+function tabela_(nome) {
+  var sh = aba_(nome), cab = ABAS[nome], n = sh.getLastRow() - 1;
+  var vals = n > 0 ? sh.getRange(2, 1, n, cab.length).getValues() : [];
+  var t = { sh: sh, cab: cab, vals: vals, novos: [], mudou: false, idx: {} };
+  t.col = function (c) { return cab.indexOf(c); };
+  t.linha = function (obj) { return cab.map(function (c) { return obj[c] === undefined ? '' : obj[c]; }); };
+  t.por = function (c) { var k = t.col(c), m = {}; vals.forEach(function (l) { if (l[k] !== '') m[String(l[k]).toLowerCase()] = l; }); return m; };
+  t.add = function (obj) { var l = t.linha(obj); t.novos.push(l); return l; };
+  t.set = function (l, c, v) { var k = t.col(c); if (l[k] !== v) { l[k] = v; if (t.novos.indexOf(l) < 0) t.mudou = true; } };
+  return t;
+}
+function salvarTabela_(t) {
+  if (t.mudou && t.vals.length) t.sh.getRange(2, 1, t.vals.length, t.cab.length).setValues(t.vals);
+  if (t.novos.length) t.sh.getRange(t.sh.getLastRow() + 1, 1, t.novos.length, t.cab.length).setValues(t.novos);
+}
 function buscarCompras_() {
   var p = PropertiesService.getScriptProperties();
   var desde = p.getProperty('NS_COMPRAS') || new Date(Date.now() - 365 * 864e5).toISOString();
-  var cli = {}; ler_('clientes').forEach(function (c) { cli[c.email] = c; });
-  var carr = ler_('carrinhos'), shC = aba_('clientes'), shK = aba_('carrinhos');
-  var colU = ABAS.clientes.indexOf('ultima_compra') + 1, colS = ABAS.carrinhos.indexOf('status') + 1;
+  var tc = tabela_('clientes'), tk = tabela_('carrinhos');
+  var cli = tc.por('email'), iU = tc.col('ultima_compra'), kE = tk.col('email'), kS = tk.col('status'), kC = tk.col('criado'), k1 = tk.col('envio1');
   var maisNova = desde;
-  for (var pag = 1; pag <= 20; pag++) {
+  for (var pag = 1; pag <= 40; pag++) {
     var l = ns_('orders?payment_status=paid&created_at_min=' + encodeURIComponent(desde) + '&per_page=50&page=' + pag + '&fields=id,contact_email,contact_name,created_at,status');
     if (!l || !l.length) break;
     l.forEach(function (o) {
@@ -892,19 +909,21 @@ function buscarCompras_() {
       var em = String(o.contact_email || '').toLowerCase(); if (!em) return;
       if (o.created_at > maisNova) maisNova = o.created_at;
       var c = cli[em];
-      if (c) { if (!c.ultima_compra || o.created_at > c.ultima_compra) { shC.getRange(c._linha, colU).setValue(o.created_at); c.ultima_compra = o.created_at; } }
-      else { cli[em] = { email: em, nome: String(o.contact_name || '').split(' ')[0], ultima_compra: o.created_at, marketing: '', criado: o.created_at, boasvindas_em: 'cliente antiga', volta_em: '' }; adicionar_('clientes', cli[em]); }
-      carr.forEach(function (k) {
-        if (k.email === em && !k.status && o.created_at >= k.criado) { shK.getRange(k._linha, colS).setValue(k.envio1 ? 'voltou e comprou' : 'comprou sozinha'); k.status = 'x'; }
+      if (c) { if (!c[iU] || o.created_at > String(c[iU])) tc.set(c, 'ultima_compra', o.created_at); }
+      else cli[em] = tc.add({ email: em, nome: String(o.contact_name || '').split(' ')[0], ultima_compra: o.created_at, marketing: '', criado: o.created_at, boasvindas_em: 'cliente antiga', volta_em: '' });
+      tk.vals.forEach(function (k) {
+        var criado = k[kC] instanceof Date ? k[kC].toISOString() : String(k[kC]);
+        if (String(k[kE]).toLowerCase() === em && !k[kS] && o.created_at >= criado) tk.set(k, 'status', k[k1] ? 'voltou e comprou' : 'comprou sozinha');
       });
     });
     if (l.length < 50) break;
   }
+  salvarTabela_(tc); salvarTabela_(tk);
   p.setProperty('NS_COMPRAS', maisNova);
 }
 /* carrinhos abandonados novos */
 function buscarCarrinhos_() {
-  var vistos = {}; ler_('carrinhos').forEach(function (k) { vistos[String(k.id)] = 1; });
+  var tk = tabela_('carrinhos'), vistos = tk.por('id');
   var limite = new Date(Date.now() - 3 * 864e5).toISOString();
   for (var pag = 1; pag <= 6; pag++) {
     var l = ns_('checkouts?per_page=50&page=' + pag);
@@ -912,12 +931,12 @@ function buscarCarrinhos_() {
     l.forEach(function (c) {
       var em = String(c.contact_email || '').toLowerCase();
       if (!em || vistos[String(c.id)] || !c.abandoned_checkout_url || c.completed_at || String(c.created_at) < limite) return;
-      vistos[String(c.id)] = 1;
       var prods = (c.products || []).map(function (x) { return { nome: x.name, preco: x.price, qtd: x.quantity, foto: x.image && x.image.src || '' }; });
-      adicionar_('carrinhos', { id: c.id, email: em, nome: String(c.contact_name || '').split(' ')[0], link: c.abandoned_checkout_url, produtos: JSON.stringify(prods), total: c.total, criado: c.created_at, envio1: '', envio2: '', status: '' });
+      vistos[String(c.id)] = tk.add({ id: c.id, email: em, nome: String(c.contact_name || '').split(' ')[0], link: c.abandoned_checkout_url, produtos: JSON.stringify(prods), total: c.total, criado: c.created_at, envio1: '', envio2: '', status: '' });
     });
     if (l.length < 50) break;
   }
+  salvarTabela_(tk);
 }
 /* clientes que aceitaram novidades (1x por dia) */
 function buscarClientes_() {
@@ -925,19 +944,19 @@ function buscarClientes_() {
   if (p.getProperty('NS_CLI_DIA') === hoje) return;
   var primeira = !p.getProperty('NS_CLI_DESDE');
   var desde = p.getProperty('NS_CLI_DESDE') || '2000-01-01T00:00:00Z', agora = new Date().toISOString();
-  var cli = {}; ler_('clientes').forEach(function (c) { cli[c.email] = c; });
-  var sh = aba_('clientes'), colM = ABAS.clientes.indexOf('marketing') + 1;
+  var tc = tabela_('clientes'), cli = tc.por('email');
   for (var pag = 1; pag <= 50; pag++) {
     var l = ns_('customers?updated_at_min=' + encodeURIComponent(desde) + '&per_page=200&page=' + pag + '&fields=email,name,accepts_marketing,created_at');
     if (!l || !l.length) break;
     l.forEach(function (x) {
       var em = String(x.email || '').toLowerCase(); if (!em) return;
       var mk = x.accepts_marketing ? 'sim' : 'não', c = cli[em];
-      if (c) { if (c.marketing !== mk) sh.getRange(c._linha, colM).setValue(mk); }
-      else { cli[em] = 1; adicionar_('clientes', { email: em, nome: String(x.name || '').split(' ')[0], ultima_compra: '', marketing: mk, criado: x.created_at, boasvindas_em: primeira ? 'cliente antiga' : '', volta_em: '' }); }
+      if (c) tc.set(c, 'marketing', mk);
+      else cli[em] = tc.add({ email: em, nome: String(x.name || '').split(' ')[0], ultima_compra: '', marketing: mk, criado: x.created_at, boasvindas_em: primeira ? 'cliente antiga' : '', volta_em: '' });
     });
     if (l.length < 200) break;
   }
+  salvarTabela_(tc);
   p.setProperty('NS_CLI_DESDE', agora); p.setProperty('NS_CLI_DIA', hoje);
 }
 
