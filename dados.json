@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-19T21:10:56.619Z",
+ "atualizado": "2026-12-19T23:36:17.327Z",
  "repo": "arqlais/painel",
  "api": "https://script.google.com/macros/s/AKfycbwtqbjB00cR1lkIpJ_5i_8gSgsqJ4Pja27OSvCUbwy-rIf-jHV-qSLA0bi3Tgfyy-E8pA/exec",
  "avaliacoes": [
@@ -369,5 +369,7 @@
    }
   ]
  },
- "ocultar": []
+ "ocultar": [
+  "announcement"
+ ]
 }
