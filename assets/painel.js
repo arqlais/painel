@@ -411,7 +411,7 @@
 
   function topo(titulo, sub, botao) {
     var aba = S.aba, como = COMO[aba], fechado = false;
-    try { fechado = localStorage.getItem('lo-como-' + aba) === '0'; } catch (e) {}
+    try { fechado = localStorage.getItem('lo-como-' + aba) !== '1'; } catch (e) {}
     return rapidos() +
       '<div class="topo"><div><h1><span class="emo" aria-hidden="true">' + (EMO[aba] || '') + '</span>' + titulo + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' + (botao || '') + '</div>' +
       (como ? (fechado ? '<div class="como-fechar"><span></span><button type="button" class="link" data-como="1"><span class="emo">' + EMO.ajuda + '</span>como funciona?</button></div>' :
@@ -492,7 +492,7 @@
       (lista.length ? comPrevia('<div class="lista">' + lista.map(cartaoAvaliacao).join('') + '</div>', previaAvaliacao(lista[0])) :
         '<div class="vazio"><b>' + (S.filtro.avaliacoes === 'pendente' ? 'nenhuma avaliação esperando' : 'nada por aqui') + '</b>' + (S.filtro.avaliacoes === 'pendente' ? 'quando uma cliente avaliar uma peça no site, ela aparece aqui.' : '') + '</div>');
     ligarFiltros(el, 'avaliacoes', verAvaliacoes);
-    ligarPrevia(el, lista, previaAvaliacao);
+    ligarPrevia(el, lista, previaAvaliacao); adiantarPecas(lista);
     $('[data-nova]', el).addEventListener('click', function () { editarAvaliacao({ status: 'aprovada', nota: 5, home: 'sim' }); });
     $$('.cartao[data-id]', el).forEach(function (card) {
       var o = S.av.filter(function (x) { return x.id === card.dataset.id; })[0];
@@ -512,48 +512,182 @@
     });
   }
 
-  /* ------------------------------------------------------------ prévia: como fica no site (celular) */
-  function celular(miolo) {
-    return '<div class="celular"><div class="notch"></div><div class="tela"><div class="site-topo"><img src="assets/logo.png" alt=""></div>' + miolo + '</div></div>';
+  /* ------------------------------------------------------------ prévia: o site de verdade dentro do celular
+     usa o mesmo CSS e o mesmo HTML do tema (static/js/lolita.js), então fica igualzinho ao site */
+  var SITE_CSS = 'assets/site/lolita.css?v=1';
+  function fotoLeve(u, w) {
+    u = String(u || '');
+    return /mitiendanube\.com\/.*\/products\//.test(u) ? u.replace(/(-\d+-\d+)?\.(jpe?g|png|webp)(\?.*)?$/i, '-' + (w || 480) + '-0.webp') : u;
+  }
+  function sStars(n, cls) { var s = ''; for (var i = 1; i <= 5; i++) s += '<span class="' + (i <= n ? 'is-on' : '') + '">★</span>'; return '<span class="lo-stars' + (cls ? ' ' + cls : '') + '">' + s + '</span>'; }
+  function sFmt1(n) { return (Math.round(n * 10) / 10).toFixed(1).replace('.', ','); }
+  function sData(d) { var x = new Date(d); return !d || isNaN(x) ? '' : x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+  function handle(l) { return String(l || '').split('?')[0].split('#')[0].replace(/\/+$/, '').split('/').pop(); }
+  function paraSite(o) {
+    return { id: o.id, nome: o.nome, nota: Number(o.nota) || 5, texto: o.texto || '', fotos: String(o.foto || '').split(/\s+/).filter(Boolean),
+      tamanho: o.tamanho, caimento: o.caimento, verificada: o.verificada === 'sim', data: o.data, produto: o.produto_link };
+  }
+  var S_CAI = { pequeno: 'ficou pequeno', perfeito: 'ficou perfeito', grande: 'ficou grande' };
+  function sMarca(r, dest) { return r.id === dest ? ' pv-esta' : ''; }
+  function siteHome(lista, dest) {
+    if (!lista.length) return '<div class="lo-reviews"><h2 class="lo-section-title">o que elas dizem</h2><p class="pv-vazio">nenhuma avaliação na home</p></div>';
+    var n = lista.length, soma = 0, boas = 0;
+    lista.forEach(function (r) { soma += r.nota; if (r.nota >= 4) boas++; });
+    return '<div class="lo-reviews"><p class="lo-kicker">depoimentos reais ♡</p><h2 class="lo-section-title">o que elas dizem</h2>' +
+      '<div class="lo-reviews-summary"><span class="lo-reviews-score"><b>' + sFmt1(soma / n) + '</b>' + sStars(Math.round(soma / n)) + '</span>' +
+      '<span class="lo-reviews-fact"><b>' + n + '</b> ' + (n === 1 ? 'avaliação' : 'avaliações') + '</span><span class="lo-reviews-fact"><b>' + Math.round(boas / n * 100) + '%</b> recomendam</span></div>' +
+      '<div class="lo-reviews-viewport pv-rola"><div class="lo-reviews-track">' + lista.map(function (r) {
+        var nome = esc(String(r.nome || 'cliente lolita').toLowerCase()), p = r.produto && pecasInfo[r.produto];
+        return '<figure class="lo-review' + sMarca(r, dest) + '"><div class="lo-review-head"><span class="lo-review-avatar">' + nome.charAt(0) + '</span>' +
+          '<span class="lo-review-who"><b>' + nome + '</b><small>✓ cliente verificada</small></span><span class="lo-review-quote">“</span></div>' +
+          '<div class="lo-stars">' + sStars(r.nota).replace(/^<span class="lo-stars">|<\/span>$/g, '') + '</div>' +
+          '<blockquote class="lo-review-text">“' + esc(r.texto) + '”</blockquote>' +
+          (r.produto ? '<a class="lo-review-prod"><span class="lo-review-prod-img">' + (p && p.foto ? '<img src="' + esc(fotoLeve(p.foto, 160)) + '" alt="">' : '') + '</span><span class="lo-review-prod-txt"><small>peça avaliada</small><b>' + esc(p && p.nome ? String(p.nome).toLowerCase() : 'ver a peça') + '</b></span><span class="lo-review-prod-go">›</span></a>' : '') +
+          '</figure>';
+      }).join('') + '</div></div></div>';
+  }
+  function siteCartao(r, dest) {
+    var nome = esc(String(r.nome || 'cliente lolita').toLowerCase()), meta = [];
+    if (r.tamanho) meta.push('tamanho comprado: <b>' + esc(String(r.tamanho).toLowerCase()) + '</b>');
+    if (S_CAI[r.caimento]) meta.push('caimento: <b>' + S_CAI[r.caimento] + '</b>');
+    return '<article class="lo-prev-card lo-rv' + sMarca(r, dest) + '"><header><span class="lo-prev-avatar">' + nome.charAt(0) + '</span>' +
+      '<span class="lo-prev-who"><b>' + nome + '</b><small>' + (r.verificada ? '✓ compra verificada' : '') + (r.data && r.verificada ? ' · ' : '') + sData(r.data) + '</small></span>' + sStars(r.nota) + '</header>' +
+      (meta.length ? '<p class="lo-rv-meta">' + meta.join(' · ') + '</p>' : '') + '<p>“' + esc(r.texto) + '”</p>' +
+      (r.fotos.length ? '<div class="lo-rv-thumbs">' + r.fotos.map(function (s) { return '<button type="button"><img src="' + esc(s) + '" alt=""></button>'; }).join('') + '</div>' : '') + '</article>';
+  }
+  function siteProduto(p, link, nome) {
+    p = p || {};
+    return '<div class="pv-produto"><div class="pv-foto">' + (p.foto ? '<img src="' + esc(fotoLeve(p.foto, 640)) + '" alt="">' : '<span class="pv-carrega"></span>') + '</div>' +
+      '<h1 class="pv-nome">' + esc(String(p.nome || nomePeca(link, nome)).toLowerCase()) + '</h1>' +
+      (p.preco ? '<p class="pv-preco">' + (p.de ? '<s>' + esc(p.de) + '</s> ' : '') + '<b>' + esc(p.preco) + '</b></p>' : '') + '</div>';
+  }
+  function sitePeca(lista, dest, p, link, nome) {
+    var n = lista.length, c = [0, 0, 0, 0, 0, 0], soma = 0;
+    lista.forEach(function (r) { c[r.nota]++; soma += r.nota; });
+    var q = lista.filter(function (r) { return r.id === dest; })[0] || lista[0];
+    return siteProduto(p, link, nome) +
+      (n ? '<div class="lo-rating"><div class="lo-rating-head">' + sStars(Math.round(soma / n)) + '<a class="lo-rating-count">' + n + ' ' + (n === 1 ? 'avaliação' : 'avaliações') + ' ↓</a></div><p class="lo-rating-quote">“' + esc(q.texto) + '”' + (q.nome ? ' <span>— ' + esc(String(q.nome).toLowerCase()) + '</span>' : '') + '</p></div>' : '') +
+      '<div class="lo-prev"><h2 class="lo-section-title">avaliações</h2>' + (n ?
+        '<div class="lo-prev-summary"><div class="lo-prev-score"><strong>' + sFmt1(soma / n) + '</strong>' + sStars(Math.round(soma / n), 'lo-stars-lg') + '<small>' + n + ' ' + (n === 1 ? 'avaliação' : 'avaliações') + '</small></div>' +
+        '<ul class="lo-prev-bars">' + [5, 4, 3, 2, 1].map(function (k) { return '<li><span>' + k + ' ★</span><span class="lo-prev-bar"><i style="width: ' + Math.round(c[k] / n * 100) + '%"></i></span><span>' + c[k] + '</span></li>'; }).join('') + '</ul>' +
+        '<div class="lo-prev-facts"><p><b>' + Math.round((c[5] + c[4]) / n * 100) + '%</b> recomendam esta peça</p></div></div>' +
+        '<div class="lo-prev-list">' + [q].concat(lista.filter(function (r) { return r !== q; })).slice(0, 6).map(function (r) { return siteCartao(r, dest); }).join('') + '</div>'
+        : '<div class="lo-prev-empty"><p><b>esta peça ainda não tem avaliações.</b></p></div>') + '</div>';
+  }
+  function sitePerguntas(lista, dest, p, link, nome) {
+    return siteProduto(p, link, nome) + '<div class="lo-qa"><h2 class="lo-section-title">dúvidas sobre a peça</h2>' +
+      (lista.length ? '<ul class="lo-qa-list">' + lista.map(function (o) {
+        return '<li class="lo-qa-item' + (o.id === dest ? ' pv-esta' : '') + '"><p class="lo-qa-q"><span>P</span>' + esc(o.pergunta || '') + '</p>' +
+          (o.resposta ? '<p class="lo-qa-a"><span>R</span>' + esc(o.resposta) + '</p>' : '<p class="pv-sem">sem resposta: só aparece no site depois que você responder</p>') + '</li>';
+      }).join('') + '</ul>' : '<p class="lo-qa-empty">ainda não tem perguntas sobre esta peça.</p>') + '</div>';
+  }
+  function docSite(corpo) {
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=375">' +
+      '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap">' +
+      '<link rel="stylesheet" href="' + new URL(SITE_CSS, location.href).href + '"><style>' +
+      'html,body{margin:0;background:#fff;font-family:Montserrat,sans-serif;color:#111;-webkit-font-smoothing:antialiased}body{padding:0 0 40px}' +
+      '.pv-topo{display:flex;justify-content:center;padding:14px 0 12px;border-bottom:1px solid #ececec;margin-bottom:18px}.pv-topo img{width:118px}' +
+      '.lo-reviews,.lo-prev,.lo-qa,.lo-rating,.pv-produto{padding-left:16px;padding-right:16px}' +
+      '.pv-rola{overflow-x:auto!important;scrollbar-width:none}.pv-rola::-webkit-scrollbar{display:none}.pv-rola .lo-reviews-track{animation:none!important;transform:none!important}' +
+      '.pv-esta{position:relative;outline:2px solid #f49ec3;outline-offset:3px;border-radius:12px}.pv-esta:before{content:"esta";position:absolute;top:-11px;left:12px;z-index:2;background:#111;color:#fff;font:700 10px/1 Montserrat;letter-spacing:.06em;padding:4px 8px;border-radius:99px}' +
+      '.pv-foto{aspect-ratio:3/4;background:#f4f4f4;border-radius:4px;overflow:hidden;margin:0 -16px 14px}.pv-foto img{width:100%;height:100%;object-fit:cover;display:block}' +
+      '.pv-carrega{display:block;width:100%;height:100%;background:linear-gradient(90deg,#f4f4f4,#fafafa,#f4f4f4);background-size:200% 100%;animation:pvc 1.2s infinite linear}@keyframes pvc{to{background-position:-200% 0}}' +
+      '.pv-nome{font-size:16px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}.pv-preco{margin:0 0 16px;font-size:15px}.pv-preco s{color:#9a9a9a;font-size:13px;margin-right:4px}.pv-preco b{font-weight:700}' +
+      '.pv-sem{color:#9a9a9a;font-size:12px;margin:6px 0 0}.pv-vazio{text-align:center;color:#9a9a9a;font-size:13px}' +
+      '.lo-review-prod-img img{width:100%;height:100%;object-fit:cover;display:block}a{cursor:default}' +
+      '</style></head><body><div class="pv-topo"><img src="' + new URL('assets/logo.png', location.href).href + '" alt=""></div>' + corpo + '</body></html>';
+  }
+  /* o celular: a tela mostra o site em 375px, encolhido para caber */
+  function celular(chave, abas, aviso) {
+    return '<div class="previa-site" data-chave="' + esc(chave) + '">' + (abas || '') +
+      '<div class="celular"><div class="notch"></div><div class="tela"><iframe class="site-frame" title="Prévia do site" tabindex="-1"></iframe></div></div>' +
+      (aviso ? '<p class="previa-aviso">' + aviso + '</p>' : '') + '</div>';
   }
   function previaAvaliacao(o) {
-    if (!o) return celular('<p class="nada">Toque em uma avaliação para ver como ela aparece no site.</p>');
-    var fotos = String(o.foto || '').split(/\s+/).filter(Boolean).slice(0, 3);
-    var peca = o.produto_link ? blocoPeca(o.produto_link, o.produto_nome) : '<div class="site-titulo">na página inicial</div>';
-    return celular(peca + '<div class="site-titulo">avaliações</div><div class="site-av">' +
-      '<span class="est">' + '★★★★★'.slice(0, Number(o.nota) || 5) + '<span style="color:#e3e3e3">' + '★★★★★'.slice(Number(o.nota) || 5) + '</span></span>' +
-      '<div class="quem"><span>' + esc(o.nome || 'cliente') + '</span><span>' + data(o.data) + '</span></div>' +
-      (o.verificada === 'sim' ? '<span class="verif">✓ compra verificada</span>' : '') +
-      '<p>' + esc(o.texto || '') + '</p>' + (fotos.length ? '<div class="fts">' + fotos.map(function (u) { return '<img src="' + esc(u) + '" alt="">'; }).join('') + '</div>' : '') +
-      (o.tamanho ? '<span class="quem">tamanho: ' + esc(o.tamanho) + '</span>' : '') + '</div>' +
-      (o.status !== 'aprovada' ? '<p class="nada" style="padding:14px 0 0">Ainda não está no site: aprove para aparecer.</p>' : ''));
+    if (!o) return '<p class="nada">Toque em uma avaliação para ver como ela aparece no site.</p>';
+    var vista = o.produto_link ? (S.vista || 'peca') : 'home';
+    var abas = '<div class="previa-abas" role="tablist"><button type="button" data-vista="home" class="' + (vista === 'home' ? 'on' : '') + '">Página inicial</button>' +
+      '<button type="button" data-vista="peca" class="' + (vista === 'peca' ? 'on' : '') + '"' + (o.produto_link ? '' : ' disabled title="Esta avaliação não tem peça"') + '>Página da peça</button></div>';
+    var aviso = o.status === 'pendente' ? 'Assim vai ficar quando você aprovar.' : o.status === 'recusada' ? 'Recusada: não aparece no site. Assim ficaria se você aprovar.' :
+      (vista === 'home' && o.home === 'não' ? 'A chave "Na home" está desligada: ela não aparece na página inicial.' : 'É assim que está no site agora.');
+    return celular('av:' + o.id + ':' + vista, abas, aviso);
   }
   function previaPergunta(o) {
-    if (!o) return celular('<p class="nada">Toque em uma pergunta para ver como ela aparece no site.</p>');
-    var peca = o.todas === 'sim' ? '<div class="site-titulo">aparece em todas as peças</div>' : (o.produto_link ? blocoPeca(o.produto_link, o.produto_nome) : '');
-    return celular(peca + '<div class="site-titulo">perguntas e respostas</div><div class="site-pg"><span class="p">' + esc(o.pergunta || '') + '</span>' +
-      (o.resposta ? '<div class="r"><small>resposta da loja</small>' + esc(o.resposta) + '</div>' : '<p class="nada" style="padding:6px 0">Sem resposta ainda: ela só aparece no site depois que você responder.</p>') + '</div>');
+    if (!o) return '<p class="nada">Toque em uma pergunta para ver como ela aparece no site.</p>';
+    var aviso = o.todas === 'sim' ? 'Pergunta frequente: aparece em todas as peças.' : !o.resposta ? 'Sem resposta ainda: só aparece no site depois que você responder.' : o.status === 'recusada' ? 'Escondida: não aparece no site.' : 'É assim que está na página da peça.';
+    return celular('pg:' + o.id, '', aviso);
   }
+  /* fotos e nomes das peças: guardados no aparelho para abrir na hora */
   var pecasInfo = {};
-  function blocoPeca(link, nome) {
-    return '<div class="site-produto" data-peca-link="' + esc(link) + '"><div class="ft"></div><b>' + esc(nomePeca(link, nome)) + '</b><span class="preco"></span></div>';
+  try { var pc = JSON.parse(localStorage.getItem('lo-pecas') || '{}'); if (pc.t > Date.now() - 864e5) pecasInfo = pc.d || {}; } catch (e) {}
+  var pecasPedidas = {};
+  function guardarPecas() { try { localStorage.setItem('lo-pecas', JSON.stringify({ t: Date.now(), d: pecasInfo })); } catch (e) {} }
+  function pedirPeca(l) {
+    if (!l || pecasInfo[l] !== undefined) return Promise.resolve(pecasInfo[l]);
+    if (pecasPedidas[l]) return pecasPedidas[l];
+    if (DEMO) { pecasInfo[l] = { foto: 'videos/ursinho-rosa.jpg', preco: 'R$ 129,90', de: 'R$ 159,90' }; return Promise.resolve(pecasInfo[l]); }
+    return (pecasPedidas[l] = api('peca', { link: l }).then(function (r) {
+      pecasInfo[l] = r.peca || null; guardarPecas();
+      if (r.peca && r.peca.foto) { var im = new Image(); im.src = fotoLeve(r.peca.foto, 640); }
+      return pecasInfo[l];
+    }).catch(function () { delete pecasPedidas[l]; return null; }));
   }
+  function adiantarPecas(lista) { lista.forEach(function (o) { if (o.produto_link) pedirPeca(o.produto_link); }); }
+  function montarSite(caixa) {
+    var k = caixa.dataset.chave.split(':'), frame = $('.site-frame', caixa); if (!frame) return;
+    var corpo = '', link = '', nome = '';
+    if (k[0] === 'av') {
+      var o = S.av.filter(function (x) { return x.id === k[1]; })[0]; if (!o) return;
+      link = o.produto_link; nome = o.produto_nome;
+      var noSite = S.av.filter(function (x) { return x.status === 'aprovada' || x.id === o.id; });
+      if (k[2] === 'home') {
+        var lh = noSite.filter(function (x) { return x.home !== 'não' || (x.id === o.id && o.status !== 'aprovada'); }).map(paraSite);
+        lh.sort(function (a, b) { return (b.id === o.id) - (a.id === o.id); });
+        corpo = siteHome(lh, o.home === 'não' ? '' : o.id);
+      } else {
+        var lp = noSite.filter(function (x) { return handle(x.produto_link) === handle(link); }).map(paraSite);
+        corpo = sitePeca(lp, o.id, pecasInfo[link], link, nome);
+      }
+    } else {
+      var q = S.pg.filter(function (x) { return x.id === k[1]; })[0]; if (!q) return;
+      link = q.produto_link; nome = q.produto_nome;
+      var lq = S.pg.filter(function (x) { return x.id === q.id || (x.status !== 'pendente' && x.status !== 'recusada' && x.resposta && (x.todas === 'sim' || handle(x.produto_link) === handle(link))); });
+      lq.sort(function (a, b) { return (b.id === q.id) - (a.id === q.id); });
+      corpo = sitePerguntas(lq, q.id, pecasInfo[link], link, q.todas === 'sim' ? 'qualquer peça da loja' : nome);
+    }
+    var rolar = k[0] === 'pg' || k[2] === 'peca', antes = frame.dataset.feito === caixa.dataset.chave && frame.contentWindow ? frame.contentWindow.scrollY : 0;
+    frame.dataset.feito = caixa.dataset.chave;
+    frame.onload = function () {
+      try { var w = frame.contentWindow, d = w.document, m = d.querySelector('.pv-esta');
+        if (antes) w.scrollTo(0, antes); else if (rolar && m) { var alvo = Math.max(0, m.getBoundingClientRect().top - 300); setTimeout(function () { try { w.scrollTo({ top: alvo, behavior: 'smooth' }); } catch (e) {} }, 1400); }
+        if (m && m.closest('.pv-rola')) m.closest('.pv-rola').scrollLeft = 0; } catch (e) {}
+    };
+    frame.srcdoc = docSite(corpo);
+    escalarSite(caixa);
+    if (link && pecasInfo[link] === undefined) pedirPeca(link).then(function (p) { if (p && caixa.isConnected) montarSite(caixa); });
+  }
+  function escalarSite(caixa) {
+    var tela = $('.tela', caixa), fr = $('.site-frame', caixa); if (!tela || !fr) return;
+    var w = tela.clientWidth || 250, e = w / 375;
+    fr.style.width = '375px'; fr.style.height = Math.ceil(tela.clientHeight / e) + 'px'; fr.style.transform = 'scale(' + e + ')';
+  }
+  window.addEventListener('resize', function () { $$('.previa-site').forEach(escalarSite); });
   function encherPecas(raiz) {
-    $$('[data-peca-link]', raiz).forEach(function (el) {
-      var l = el.dataset.pecaLink, pinta = function (p) {
-        if (!p || !el.isConnected) return;
-        if (p.foto) $('.ft', el).innerHTML = '<img src="' + esc(p.foto) + '" alt="">';
-        if (p.nome) $('b', el).textContent = p.nome;
-        $('.preco', el).innerHTML = (p.de ? '<s>' + esc(p.de) + '</s> ' : '') + esc(p.preco || '');
-      };
-      if (pecasInfo[l] !== undefined) { pinta(pecasInfo[l]); return; }
-      if (DEMO) { pecasInfo[l] = { foto: 'videos/ursinho-rosa.jpg', preco: 'R$ 129,90' }; pinta(pecasInfo[l]); return; }
-      api('peca', { link: l }).then(function (r) { pecasInfo[l] = r.peca || null; pinta(r.peca); }).catch(function () {});
+    $$('.previa-site', raiz).forEach(function (cx) {
+      montarSite(cx);
+      $$('[data-vista]', cx).forEach(function (b) {
+        b.addEventListener('click', function () {
+          S.vista = b.dataset.vista;
+          var p = cx.dataset.chave.split(':'); cx.dataset.chave = p[0] + ':' + p[1] + ':' + S.vista;
+          $$('[data-vista]', cx).forEach(function (x) { x.classList.toggle('on', x === b); });
+          montarSite(cx);
+        });
+      });
     });
   }
   function comPrevia(listaHtml, previaHtml) {
     return '<div class="com-previa"><div>' + listaHtml + '</div><aside class="previa"><p class="rotulo"><span class="emo">' + EMO.celular + '</span>como aparece no site</p><div data-previa>' + previaHtml + '</div>' +
-      '<button type="button" class="btn rosa ao-vivo-btn" data-ao-vivo=""><span class="ponto"></span>ver no site ao vivo</button><p class="dica">Abre o site de verdade ao lado. Depois de cada mudança ele se atualiza sozinho.</p></aside></div>';
+      '<button type="button" class="btn rosa ao-vivo-btn" data-ao-vivo=""><span class="ponto"></span>abrir o site de verdade</button><p class="dica">O celular acima já mostra o visual do site e muda na hora. O botão abre a loja de verdade ao lado.</p></aside></div>';
   }
   function ligarPrevia(el, lista, desenhaPrevia) {
     $$('.cartao[data-id]', el).forEach(function (card) {
@@ -629,7 +763,7 @@
       (lista.length ? comPrevia('<div class="lista">' + lista.map(cartaoPergunta).join('') + '</div>', previaPergunta(lista[0])) :
         '<div class="vazio"><b>' + (S.filtro.perguntas === 'pendente' ? 'nenhuma pergunta esperando' : 'nada por aqui') + '</b>' + (S.filtro.perguntas === 'pendente' ? 'quando uma cliente perguntar algo no site, aparece aqui.' : '') + '</div>');
     ligarFiltros(el, 'perguntas', verPerguntas);
-    ligarPrevia(el, lista, previaPergunta);
+    ligarPrevia(el, lista, previaPergunta); adiantarPecas(lista);
     $('[data-nova]', el).addEventListener('click', function () { editarPergunta({ status: 'respondida', todas: 'sim' }); });
     $$('.cartao[data-id]', el).forEach(function (card) {
       var o = S.pg.filter(function (x) { return x.id === card.dataset.id; })[0];
