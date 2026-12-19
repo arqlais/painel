@@ -122,7 +122,7 @@
   document.title = 'Painel · Lolita Store';
 
   /* ------------------------------------------------------------ conversa com o motor (Google) */
-  var SO_LER = { listar: 1, verFoto: 1, emailsInfo: 1, produtos: 1, contarClientes: 1, marca: 1, pedirCodigo: 1, entrar: 1 };
+  var SO_LER = { peca: 1, listar: 1, verFoto: 1, emailsInfo: 1, produtos: 1, contarClientes: 1, marca: 1, pedirCodigo: 1, entrar: 1 };
   function api(acao, dados) {
     if (!SO_LER[acao]) vigia.mexeu = true;
     var corpo = Object.assign({ acao: acao, sessao: S.sessao }, dados || {});
@@ -132,9 +132,43 @@
       .then(function (r) {
         if (r.erro === 'sessao') { sair(true); throw new Error(r.msg); }
         if (!r.ok) throw new Error(r.erro || 'não deu certo, tente de novo.');
+        if (MUDA_SITE[acao]) recarregarAoVivo(corpo);
         return r;
       });
   }
+
+  /* ------------------------------------------------------------ site ao vivo: abre a loja ao lado e recarrega sozinho depois de cada mudança */
+  var PREVIA_TEMA = '15111285'; /* enquanto o tema novo não é publicado, mostra a prévia dele; depois de publicar, deixar vazio */
+  var MUDA_SITE = { salvar: 1, excluir: 1, ordenar: 1, salvarLook: 1, salvarSecoes: 1 };
+  var aoVivo = { win: null, base: '' };
+  function urlSite(link, extra) {
+    var u = linkLoja(link) || LOJA + '/', q = [];
+    if (PREVIA_TEMA) q.push('preview_theme_installation_id=' + PREVIA_TEMA);
+    if (extra) q.push(extra);
+    return u + (q.length ? (u.indexOf('?') > -1 ? '&' : '?') + q.join('&') : '');
+  }
+  function linkLoja(l) { l = String(l || ''); return l.indexOf(LOJA + '/') === 0 ? l.split('?')[0].split('#')[0] : ''; }
+  function abrirAoVivo(link) {
+    aoVivo.base = linkLoja(link) || aoVivo.base || LOJA + '/';
+    var w = 420, h = Math.min(880, (screen.availHeight || 900) - 40), x = Math.max(0, (screen.availWidth || 1400) - w - 8);
+    var celular = window.matchMedia('(max-width: 860px)').matches;
+    aoVivo.win = celular ? window.open(urlSite(aoVivo.base), 'lolita-ao-vivo') : window.open(urlSite(aoVivo.base), 'lolita-ao-vivo', 'popup,width=' + w + ',height=' + h + ',left=' + x + ',top=20');
+    if (!aoVivo.win) { toast('O navegador bloqueou a janela. Permita janelas deste site e tente de novo.', true); return; }
+    toast(celular ? 'O site abriu em outra aba. Volte pra cá: depois de cada mudança ele se atualiza sozinho.' : 'O site abriu ao lado. Depois de cada mudança ele se atualiza sozinho.');
+  }
+  function recarregarAoVivo(corpo) {
+    if (!aoVivo.win || aoVivo.win.closed) return;
+    var it = corpo && corpo.item, lista = corpo && corpo.tipo === 'avaliacoes' ? S.av : corpo && corpo.tipo === 'perguntas' ? S.pg : null;
+    var o = it && it.id && lista ? lista.filter(function (x) { return x.id === it.id; })[0] : null;
+    var l = (it && it.produto_link) || (o && o.todas !== 'sim' && o.produto_link) || (corpo && /videos|ordenar|salvarLook|salvarSecoes/.test((corpo.tipo || '') + corpo.acao) ? LOJA + '/' : '');
+    if (l) aoVivo.base = linkLoja(l) || aoVivo.base;
+    setTimeout(function () { try { if (!aoVivo.win.closed) aoVivo.win.location.href = urlSite(aoVivo.base, 'lo=' + Date.now()); } catch (e) {} }, 6000);
+    var b = document.getElementById('aovivo-aviso');
+    if (!b) { b = document.createElement('div'); b.id = 'aovivo-aviso'; b.className = 'aovivo-aviso'; document.body.appendChild(b); }
+    b.innerHTML = '<span class="ponto"></span>Atualizando o site ao vivo…'; b.classList.add('on');
+    clearTimeout(b._t); b._t = setTimeout(function () { b.classList.remove('on'); }, 8000);
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-ao-vivo]'); if (b) { e.preventDefault(); abrirAoVivo(b.dataset.aoVivo); } });
 
   /* modo demonstração: tudo funciona, mas nada é salvo nem vai pro site */
   var DB = null;
@@ -158,7 +192,7 @@
           if (acao === 'listar') return ok({ ok: true, avaliacoes: DB.av, perguntas: DB.pg, videos: DB.vd, look: DB.look, ocultar: DB.ocultar, loja: true, emailsAuto: true });
           if (acao === 'salvarAuto') { DB.autos[b.chave] = b.config; return ok({ ok: true, automacoes: DB.autos }); }
           if (acao === 'testeAuto') return ok({ ok: true, msg: 'demonstração: no painel de verdade o teste chega no seu e-mail' });
-          if (acao === 'emailsInfo') return ok({ ok: true, ligada: true, cota: 100, descadastros: 0, assinantes: 0, automacoes: DB.autos, resultados: {}, config: DB.emails || EMAILS_PADRAO, campanhas: [], pedidos: [{ numero: 1520, nome: 'exemplo', produto: 'vestido aurora tricot', enviado: '2026-12-10', avaliou: '2026-12-12' }, { numero: 1527, nome: 'exemplo 2', produto: 'body canelado', enviado: '2026-12-15', avaliou: '' }, { numero: 1533, nome: 'exemplo 3', produto: 'cropped linho', enviado: '', avaliou: '' }] });
+          if (acao === 'emailsInfo') return ok({ ok: true, ligada: true, cota: 100, descadastros: 0, assinantes: 0, automacoes: DB.autos, resultados: {}, publico: { volta: 14, recompra: 3, boasvindas: 0, carrinhos: 2 }, config: DB.emails || EMAILS_PADRAO, campanhas: [], pedidos: [{ numero: 1520, nome: 'exemplo', produto: 'vestido aurora tricot', enviado: '2026-12-10', avaliou: '2026-12-12' }, { numero: 1527, nome: 'exemplo 2', produto: 'body canelado', enviado: '2026-12-15', avaliou: '' }, { numero: 1533, nome: 'exemplo 3', produto: 'cropped linho', enviado: '', avaliou: '' }] });
           if (acao === 'salvarEmails') { DB.emails = b.config; return ok({ ok: true, config: DB.emails }); }
           if (acao === 'testeAvaliacao') return ok({ ok: true, msg: 'demonstração: no painel de verdade o teste chega no seu e-mail' });
           if (acao === 'contarClientes') return ok({ ok: true, ligada: true, total: 3 });
@@ -387,6 +421,7 @@
   /* botões rápidos em todas as telas: abrir o site, abrir a nuvemshop e atualizar o painel */
   function rapidos() {
     return '<div class="rapidos"><a href="' + LOJA + '" target="_blank" rel="noopener"><span class="emo">' + EMO.site + '</span>abrir o site</a>' +
+      '<button type="button" class="ao-vivo" data-ao-vivo=""><span class="ponto"></span>ver o site ao vivo</button>' +
       '<a href="' + NUVEM_ADMIN + '" target="_blank" rel="noopener"><span class="emo">' + EMO.nuvem + '</span>abrir a nuvemshop</a>' + '</div>';
   }
   document.addEventListener('click', function (e) {
@@ -484,7 +519,7 @@
   function previaAvaliacao(o) {
     if (!o) return celular('<p class="nada">Toque em uma avaliação para ver como ela aparece no site.</p>');
     var fotos = String(o.foto || '').split(/\s+/).filter(Boolean).slice(0, 3);
-    var peca = o.produto_link ? '<div class="site-peca"><span class="ft"></span><b>' + esc(nomePeca(o.produto_link, o.produto_nome)) + '</b></div>' : '<div class="site-titulo">na página inicial</div>';
+    var peca = o.produto_link ? blocoPeca(o.produto_link, o.produto_nome) : '<div class="site-titulo">na página inicial</div>';
     return celular(peca + '<div class="site-titulo">avaliações</div><div class="site-av">' +
       '<span class="est">' + '★★★★★'.slice(0, Number(o.nota) || 5) + '<span style="color:#e3e3e3">' + '★★★★★'.slice(Number(o.nota) || 5) + '</span></span>' +
       '<div class="quem"><span>' + esc(o.nome || 'cliente') + '</span><span>' + data(o.data) + '</span></div>' +
@@ -495,12 +530,30 @@
   }
   function previaPergunta(o) {
     if (!o) return celular('<p class="nada">Toque em uma pergunta para ver como ela aparece no site.</p>');
-    var peca = o.todas === 'sim' ? '<div class="site-titulo">aparece em todas as peças</div>' : (o.produto_link ? '<div class="site-peca"><span class="ft"></span><b>' + esc(nomePeca(o.produto_link, o.produto_nome)) + '</b></div>' : '');
+    var peca = o.todas === 'sim' ? '<div class="site-titulo">aparece em todas as peças</div>' : (o.produto_link ? blocoPeca(o.produto_link, o.produto_nome) : '');
     return celular(peca + '<div class="site-titulo">perguntas e respostas</div><div class="site-pg"><span class="p">' + esc(o.pergunta || '') + '</span>' +
       (o.resposta ? '<div class="r"><small>resposta da loja</small>' + esc(o.resposta) + '</div>' : '<p class="nada" style="padding:6px 0">Sem resposta ainda: ela só aparece no site depois que você responder.</p>') + '</div>');
   }
+  var pecasInfo = {};
+  function blocoPeca(link, nome) {
+    return '<div class="site-produto" data-peca-link="' + esc(link) + '"><div class="ft"></div><b>' + esc(nomePeca(link, nome)) + '</b><span class="preco"></span></div>';
+  }
+  function encherPecas(raiz) {
+    $$('[data-peca-link]', raiz).forEach(function (el) {
+      var l = el.dataset.pecaLink, pinta = function (p) {
+        if (!p || !el.isConnected) return;
+        if (p.foto) $('.ft', el).innerHTML = '<img src="' + esc(p.foto) + '" alt="">';
+        if (p.nome) $('b', el).textContent = p.nome;
+        $('.preco', el).innerHTML = (p.de ? '<s>' + esc(p.de) + '</s> ' : '') + esc(p.preco || '');
+      };
+      if (pecasInfo[l] !== undefined) { pinta(pecasInfo[l]); return; }
+      if (DEMO) { pecasInfo[l] = { foto: 'videos/ursinho-rosa.jpg', preco: 'R$ 129,90' }; pinta(pecasInfo[l]); return; }
+      api('peca', { link: l }).then(function (r) { pecasInfo[l] = r.peca || null; pinta(r.peca); }).catch(function () {});
+    });
+  }
   function comPrevia(listaHtml, previaHtml) {
-    return '<div class="com-previa"><div>' + listaHtml + '</div><aside class="previa"><p class="rotulo"><span class="emo">' + EMO.celular + '</span>como aparece no site</p><div data-previa>' + previaHtml + '</div><p class="dica">Toque em outro item da lista para ver como ele fica.</p></aside></div>';
+    return '<div class="com-previa"><div>' + listaHtml + '</div><aside class="previa"><p class="rotulo"><span class="emo">' + EMO.celular + '</span>como aparece no site</p><div data-previa>' + previaHtml + '</div>' +
+      '<button type="button" class="btn rosa ao-vivo-btn" data-ao-vivo=""><span class="ponto"></span>ver no site ao vivo</button><p class="dica">Abre o site de verdade ao lado. Depois de cada mudança ele se atualiza sozinho.</p></aside></div>';
   }
   function ligarPrevia(el, lista, desenhaPrevia) {
     $$('.cartao[data-id]', el).forEach(function (card) {
@@ -508,18 +561,22 @@
         var o = lista.filter(function (x) { return x.id === card.dataset.id; })[0]; if (!o) return;
         if (e.target.closest('[data-ver-previa]')) {
           var f = document.createElement('div'); f.className = 'fundo-janela janela-previa';
-          f.innerHTML = '<div class="janela"><h2>Como aparece no site</h2>' + desenhaPrevia(o) + '<div class="rodape"><button class="btn rosa" type="button">Fechar</button></div></div>';
-          f.addEventListener('click', function (ev) { if (ev.target === f || ev.target.closest('.rodape button')) f.remove(); });
-          document.body.appendChild(f); return;
+          f.innerHTML = '<div class="janela"><h2>Como aparece no site</h2>' + desenhaPrevia(o) + '<div class="rodape"><button class="btn leve" type="button" data-ao-vivo="' + esc(o.todas === 'sim' ? '' : (o.produto_link || '')) + '">Ver no site ao vivo</button><button class="btn rosa" type="button">Fechar</button></div></div>';
+          f.addEventListener('click', function (ev) { if (ev.target === f || ev.target.closest('.rodape .btn.rosa')) f.remove(); });
+          document.body.appendChild(f); encherPecas(f); return;
         }
         if (e.target.closest('button, a, input, textarea, label')) return;
         var alvo = $('[data-previa]', el); if (!alvo) return;
         $$('.cartao.escolhido-previa', el).forEach(function (c) { c.classList.remove('escolhido-previa'); });
         card.classList.add('escolhido-previa');
-        alvo.innerHTML = desenhaPrevia(o);
+        alvo.innerHTML = desenhaPrevia(o); encherPecas(alvo);
+        var bv = $('.ao-vivo-btn', el); if (bv) bv.dataset.aoVivo = o.todas === 'sim' ? '' : (o.produto_link || '');
       });
     });
     var primeiro = $('.cartao[data-id]', el); if (primeiro) primeiro.classList.add('escolhido-previa');
+    encherPecas(el);
+    var o1 = primeiro && lista.filter(function (x) { return x.id === primeiro.dataset.id; })[0], bv1 = $('.ao-vivo-btn', el);
+    if (o1 && bv1) bv1.dataset.aoVivo = o1.todas === 'sim' ? '' : (o1.produto_link || '');
   }
 
   function cartaoAvaliacao(o) {
@@ -1017,11 +1074,20 @@
     if (EM.sub === 'auto') montaAutos(corpo, A, el); else if (EM.sub === 'marca') montaMarca(corpo, el); else montaCampanha(corpo, r, el);
   }
   function montaAutos(corpo, A, el) {
-    corpo.innerHTML = '<div class="autos">' + AUTOS.map(function (d) {
+    var P = (S.em && S.em.publico) || null;
+    var quem = function (k) {
+      if (!P) return '';
+      var n = { volta: P.volta, recompra: P.recompra, boasvindas: P.boasvindas, carrinho1: P.carrinhos, carrinho2: P.carrinhos, carrinho3: P.carrinhos }[k];
+      if (n === undefined) return '';
+      var txt = { volta: 'clientes sumidas agora', recompra: 'clientes na hora de comprar de novo', boasvindas: 'clientes novas esperando' }[k] || 'sacolas abandonadas sendo acompanhadas';
+      return '<span class="auto-quem"><b>' + n + '</b> ' + txt + '</span>';
+    };
+    corpo.innerHTML = '<div class="auto-explica"><b>Tudo aqui é automático.</b> O painel olha a loja a cada hora, acha sozinho as clientes certas (quem abandonou a sacola, quem comprou, quem sumiu) e manda o e-mail. Você só liga ou desliga.</div>' +
+      '<div class="autos">' + AUTOS.map(function (d) {
       var a = A[d[0]];
-      return '<div class="auto' + (a.on ? '' : ' desligado') + '"><div class="auto-txt"><b>' + d[1] + '</b><small>' + d[2] + '</small><span class="auto-quando">' + (a.on ? 'sai ' + quando(d, a) : 'desligado') + (a.cupom ? ' · cupom ' + esc(a.cupom) : '') + '</span></div>' +
+      return '<div class="auto' + (a.on ? '' : ' desligado') + '"><div class="auto-txt"><b>' + d[1] + '</b><small>' + d[2] + '</small><span class="auto-quando">' + (a.on ? 'sai sozinho ' + quando(d, a) : 'desligado: não sai nada') + (a.cupom ? ' · cupom ' + esc(a.cupom) : '') + '</span>' + quem(d[0]) + '</div>' +
         '<label class="chave"><input type="checkbox" data-on="' + d[0] + '"' + (a.on ? ' checked' : '') + '><em>' + (a.on ? 'ligado' : 'desligado') + '</em></label>' +
-        '<button type="button" class="btn leve auto-editar" data-editar="' + d[0] + '">editar e ver como fica</button></div>';
+        '<button type="button" class="btn leve auto-editar" data-editar="' + d[0] + '">mudar texto e ver</button></div>';
     }).join('') + '</div>' +
       '<p class="sub nota-rodape">todo e-mail tem o link "não quero mais receber". quem clica não recebe mais nada.</p>';
     $$('[data-on]', corpo).forEach(function (inp) {

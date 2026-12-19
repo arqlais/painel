@@ -130,6 +130,7 @@ function doPost(e) {
     if (acao === 'verFoto') return json_(verFoto_(body.id));
     if (acao === 'produtos') return json_(produtos_(body.q));
     if (acao === 'produtosEmail') return json_(produtosBusca_(body.q));
+    if (acao === 'peca') return json_(pecaPorLink_(body.link));
     if (acao === 'marca') return json_({ ok: true, marca: marca_() });
     if (acao === 'salvarMarca') return json_(salvarMarca_(body.marca || body.config || {}));
     if (acao === 'responderEmail') return json_(responderEmail_(body.id));
@@ -844,6 +845,24 @@ function produtosEmail_(ids) {
   });
   return r;
 }
+/* foto, nome e preço de uma peça pelo link do site (para a prévia do painel) */
+function pecaPorLink_(link) {
+  var m = String(link || '').match(/\/produtos\/([^\/?#]+)/);
+  if (!m || !nsLigada_()) return { ok: true, peca: null };
+  var h = decodeURIComponent(m[1]).slice(0, 150), c = CacheService.getScriptCache(), k = 'ph_' + h.slice(0, 200), v = c.get(k);
+  if (v) return { ok: true, peca: JSON.parse(v) };
+  var campos = '&fields=id,name,handle,images,variants', ps = [];
+  try { ps = ns_('products?handle=' + encodeURIComponent(h) + campos) || []; } catch (e) { ps = []; }
+  var o = (Array.isArray(ps) ? ps : [ps]).map(produtoNs_).filter(function (x) { return x.link.indexOf('/produtos/' + h + '/') > -1; })[0];
+  if (!o) {
+    try { ps = ns_('products?q=' + encodeURIComponent(h.replace(/-ref-.*$/, '').replace(/-/g, ' ')) + '&per_page=30' + campos) || []; } catch (e) { ps = []; }
+    o = ps.map(produtoNs_).filter(function (x) { return x.link.indexOf('/produtos/' + h + '/') > -1; })[0];
+  }
+  if (!o) return { ok: true, peca: null };
+  var r = { nome: o.nome, foto: o.foto, preco: o.preco ? moeda_(o.preco) : '', de: o.de ? moeda_(o.de) : '' };
+  c.put(k, JSON.stringify(r), 21600);
+  return { ok: true, peca: r };
+}
 /* o painel procura peças para colocar no e-mail (sem texto = as mais novas) */
 function produtosBusca_(q) {
   if (!nsLigada_()) return { ok: true, ligada: false, lista: [], msg: 'Ligue a Nuvemshop para escolher as peças.' };
@@ -1007,11 +1026,28 @@ function enviarFilaTravada_() {
 }
 
 /* o que a aba "e-mails" do painel mostra */
+/* quantas clientes cada automático acharia agora (o painel mostra: "12 clientes sumidas recebem") */
+function publico_() {
+  var A = automacoes_(), fora = descadastrados_(), agora = Date.now(), r = { volta: 0, recompra: 0, boasvindas: 0, carrinhos: 0, assinantes: 0, clientes: 0 };
+  var tempo = function (v) { var t = v ? new Date(v).getTime() : 0; return isNaN(t) ? 0 : t; };
+  ler_('clientes').forEach(function (c) {
+    if (!c.email || fora[c.email]) return;
+    r.clientes++;
+    if (c.marketing !== 'sim') return;
+    r.assinantes++;
+    var compra = tempo(c.ultima_compra), dias = compra ? (agora - compra) / 864e5 : 0;
+    if (!c.boasvindas_em) r.boasvindas++;
+    if (compra && dias >= A.recompra.dias && dias < A.recompra.dias + 15 && !(c.recompra_em && tempo(c.recompra_em) >= compra)) r.recompra++;
+    if (compra && dias >= A.volta.dias && (!c.volta_em || String(c.volta_em) < String(c.ultima_compra))) r.volta++;
+  });
+  ler_('carrinhos').forEach(function (k) { if (!k.status && !fora[k.email]) r.carrinhos++; });
+  return r;
+}
 function emailsInfo_() {
   var ped = ler_('pedidos').slice(-40).reverse().map(function (o) { return { numero: o.numero, nome: o.nome, produto: o.produto_nome, enviado: o.enviado_em, avaliou: o.avaliou }; });
   var camp = ler_('campanhas').slice(-10).reverse().map(function (c) { return { assunto: c.assunto, data: c.data, total: c.total, enviados: c.enviados }; });
   var cli = ler_('clientes').filter(function (c) { return c.marketing === 'sim'; }).length;
-  return { ok: true, ligada: nsLigada_(), config: configEmails_(), automacoes: automacoes_(), resultados: resultados_(), pedidos: ped, campanhas: camp, cota: MailApp.getRemainingDailyQuota(), descadastros: ler_('descadastros').length, assinantes: cli };
+  return { ok: true, ligada: nsLigada_(), config: configEmails_(), automacoes: automacoes_(), resultados: resultados_(), publico: publico_(), pedidos: ped, campanhas: camp, cota: MailApp.getRemainingDailyQuota(), descadastros: ler_('descadastros').length, assinantes: cli };
 }
 function salvarEmails_(c) {
   var v = { auto: c.auto !== false, dias: Math.max(1, Math.min(30, parseInt(c.dias, 10) || 7)), assunto: limpa_(c.assunto, 120), texto: limpa_(c.texto, 1500) };

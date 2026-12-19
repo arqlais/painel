@@ -1,74 +1,68 @@
 /* Painel Lolita · versão fácil: letras maiores e mais fortes, símbolos, ajuda em cada tela, prévia do celular */
 body, .btn, .menu nav button, .filtros button, .abas-mobile button, .produtos-lista button, .resposta small, .link { text-transform: none !important; }
-body { font-size: 16px; font-weight: 500; color: #222; letter-spacing: 0; }
-:root { --cinza: #555; --cinza-claro: #777; --raio: 14px; --lado: 270px; }
+body { font-size: 14.5px; font-weight: 500; color: #222; letter-spacing: 0; line-height: 1.5; }
+:root { --cinza: #555; --cinza-claro: #777; --raio: 12px; --lado: 240px; }
 
-/* textos */
-.topo h1 { font-weight: 700; font-size: 32px; letter-spacing: 0; display: flex; align-items: center; gap: 12px; }
-.topo h1 .emo { font-size: 30px; line-height: 1; }
-.topo p { font-size: 16px; color: #555; margin-top: 6px; }
-.secao-titulo { font-size: 14px; letter-spacing: .02em; font-weight: 700; color: #333; }
-.campo > span, .rotulo { font-size: 14px !important; letter-spacing: 0 !important; color: #333 !important; font-weight: 600; }
-.campo input, .campo textarea, .campo select { font-size: 16px; padding: 14px 16px; border-width: 1.5px; border-color: #ddd; }
-.campo small, .login-nota, .janela .aviso { font-size: 14px !important; color: #666 !important; }
-.btn { font-size: 15px; letter-spacing: 0; padding: 12px 20px; font-weight: 700; }
-.btn.grande { font-size: 16px; padding: 16px 24px; }
-.link { font-size: 14px; letter-spacing: 0; }
-.cartao p.texto { font-size: 16px; }
-.cartao .meta, .cartao .peca, .check, .chave { font-size: 14px; }
-.cartao-topo .data { font-size: 14px; }
-.selo { font-size: 13px; letter-spacing: 0; font-weight: 600; padding: 4px 10px; }
-.estrelas { font-size: 17px; }
-.vazio { font-size: 16px; }
-.vazio b { font-size: 18px; font-weight: 700; }
-.janela h2 { font-weight: 700; font-size: 22px; letter-spacing: 0; }
-.toast { font-size: 15px; font-weight: 600; }
-.icone { width: 40px; height: 40px; }
-.icone svg { width: 18px; height: 18px; }
-.filtros button { font-size: 15px; letter-spacing: 0; padding: 9px 16px; font-weight: 600; }
+/* textos (tamanhos proporcionais: títulos 24, texto 14-15, detalhes 12-13) */
+.topo h1 { font-weight: 700; font-size: 24px; letter-spacing: 0; display: flex; align-items: center; gap: 10px; line-height: 1.2; }
+.topo h1 .emo svg { width: 22px; height: 22px; }
+.topo p { font-size: 14px; color: #555; margin-top: 4px; }
+.secao-titulo { font-size: 12.5px; letter-spacing: .02em; font-weight: 700; color: #333; }
+.campo > span, .rotulo { font-size: 13px !important; letter-spacing: 0 !important; color: #333 !important; font-weight: 600; }
+.campo input, .campo textarea, .campo select { font-size: 14.5px; padding: 11px 13px; border-width: 1px; border-color: #ddd; }
+.campo small, .login-nota, .janela .aviso, .dica { font-size: 12.5px !important; color: #666 !important; }
+.btn { font-size: 13.5px; letter-spacing: 0; padding: 9px 16px; font-weight: 700; white-space: nowrap; }
+.btn.grande { font-size: 14.5px; padding: 12px 20px; }
+.link { font-size: 13px; letter-spacing: 0; }
+.cartao p.texto { font-size: 14.5px; }
+.cartao .meta, .cartao .peca, .check, .chave { font-size: 12.5px; }
+.cartao-topo .data { font-size: 12.5px; }
+.selo { font-size: 11.5px; letter-spacing: 0; font-weight: 600; padding: 3px 8px; white-space: nowrap; }
+.estrelas { font-size: 15px; }
+.vazio { font-size: 14px; }
+.vazio b { font-size: 16px; font-weight: 700; }
+.janela h2 { font-weight: 700; font-size: 19px; letter-spacing: 0; }
+.toast { font-size: 14px; font-weight: 600; }
+.icone { width: 34px; height: 34px; flex: none; }
+.icone svg { width: 16px; height: 16px; }
+.filtros button { font-size: 13.5px; letter-spacing: 0; padding: 7px 14px; font-weight: 600; white-space: nowrap; }
 .filtros button.ativo { background: var(--preto); color: #fff; }
-.menu-logo small, .login-box .sub { letter-spacing: .12em; font-size: 12px; font-weight: 600; }
+.menu-logo small, .login-box .sub { letter-spacing: .12em; font-size: 11px; font-weight: 600; }
 
 /* menu com símbolos */
-.menu nav button { font-size: 16px; letter-spacing: 0; padding: 12px 14px; color: #333; font-weight: 600; }
-.menu nav button .emo { font-size: 20px; width: 26px; text-align: center; flex: none; }
-.menu nav button small { display: block; font-size: 12px; color: #777; font-weight: 500; margin-top: 1px; }
+.menu nav button { font-size: 14px; letter-spacing: 0; padding: 9px 12px; color: #333; font-weight: 600; line-height: 1.3; }
+.menu nav button .emo { width: 22px; flex: none; }
+.menu nav button small { display: block; font-size: 11.5px; color: #777; font-weight: 500; margin-top: 1px; }
 .menu nav button.ativo { background: var(--rosa-claro); box-shadow: inset 3px 0 0 var(--rosa); }
-.abas-mobile button { font-size: 12px !important; color: #555 !important; }
-.abas-mobile button .emo { font-size: 22px; line-height: 1.1; }
+.abas-mobile button { font-size: 11px !important; color: #555 !important; }
 .abas-mobile button.ativo { color: #111 !important; }
-.abas-mobile button.ativo .emo { transform: scale(1.12); }
-.folha button .emo, .folha a .emo { font-size: 22px; width: 30px; text-align: center; }
+.folha button .emo, .folha a .emo { width: 28px; }
 
 /* botões rápidos */
-.rapidos { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 22px; }
+.rapidos { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
 .rapidos a, .rapidos button {
-  display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 1.5px solid #e6e6e6;
-  background: #fff; color: #111; font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; font-family: inherit;
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid #e3e3e3; white-space: nowrap;
+  background: #fff; color: #111; font-weight: 600; font-size: 13px; text-decoration: none; cursor: pointer; font-family: inherit;
 }
 .rapidos a:hover, .rapidos button:hover { border-color: var(--rosa); background: var(--rosa-claro); }
-.rapidos .emo { font-size: 18px; }
-.rapidos button.girando .emo { display: inline-block; animation: gira .8s linear infinite; }
 
 /* como funciona */
-.como { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 22px; padding: 0; list-style: none; }
-.como li { background: #fff; border: 1.5px solid #f3d6e4; border-radius: 14px; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
-.como li .passo { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--rosa); color: #111; display: grid; place-items: center; font-weight: 800; font-size: 15px; }
-.como li .emo { font-size: 20px; margin-right: 2px; }
-.como-fechar { display: flex; justify-content: space-between; align-items: center; margin: -8px 0 10px; }
-.como-fechar b { font-size: 15px; }
+.como { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.como li { background: #fff; border: 1px solid #f3d6e4; border-radius: 12px; padding: 11px 13px; display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.4; }
+.como li .passo { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--rosa); color: #111; display: grid; place-items: center; font-weight: 800; font-size: 12.5px; }
+.como-fechar { display: flex; justify-content: space-between; align-items: center; margin: -6px 0 8px; }
+.como-fechar b { font-size: 13.5px; }
 
-/* início em blocos grandes */
-.atalhos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 0 0 30px; }
-.atalho { background: #fff; border: 1.5px solid #eee; border-radius: 18px; padding: 20px; text-align: left; cursor: pointer; display: grid; gap: 6px; position: relative; font-family: inherit; color: #111; transition: border-color .2s, transform .2s; }
-.atalho:hover { border-color: var(--rosa); transform: translateY(-2px); }
-.atalho .emo { font-size: 34px; line-height: 1; }
-.atalho b { font-size: 18px; font-weight: 700; }
-.atalho small { font-size: 14px; color: #555; font-weight: 500; line-height: 1.4; }
-.atalho .num { position: absolute; top: 14px; right: 14px; background: var(--rosa); color: #111; font-weight: 800; font-size: 14px; min-width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; padding: 0 8px; }
-.numero b { font-weight: 700; }
-.numero span { font-size: 14px; letter-spacing: 0; color: #444; font-weight: 600; }
-.status-loja li { font-size: 15px; }
+/* início em blocos */
+.atalhos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin: 0 0 24px; }
+.atalho { background: #fff; border: 1px solid #eee; border-radius: 14px; padding: 16px; text-align: left; cursor: pointer; display: grid; gap: 4px; position: relative; font-family: inherit; color: #111; transition: border-color .2s; }
+.atalho:hover { border-color: var(--rosa); }
+.atalho b { font-size: 15px; font-weight: 700; }
+.atalho small { font-size: 12.5px; color: #555; font-weight: 500; line-height: 1.4; }
+.atalho .num { position: absolute; top: 12px; right: 12px; background: var(--rosa); color: #111; font-weight: 800; font-size: 12px; min-width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; padding: 0 7px; }
+.numero b { font-weight: 700; font-size: 30px; }
+.numero span { font-size: 12.5px; letter-spacing: 0; color: #444; font-weight: 600; }
+.status-loja li { font-size: 13.5px; }
 
 /* prévia no celular */
 .com-previa { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; align-items: start; }
@@ -133,12 +127,13 @@ body { font-size: 16px; font-weight: 500; color: #222; letter-spacing: 0; }
 /* ícones de linha no lugar dos símbolos */
 .emo { display: inline-flex; align-items: center; justify-content: center; color: var(--rosa-escuro); }
 .emo svg { width: 1em; height: 1em; }
-.menu nav button .emo svg { width: 20px; height: 20px; }
+.menu nav button .emo svg { width: 18px; height: 18px; }
 .abas-mobile button .emo svg { width: 22px; height: 22px; }
-.atalho .emo { width: 52px; height: 52px; border-radius: 14px; background: var(--rosa-claro); font-size: 26px; }
-.atalho .emo svg { width: 26px; height: 26px; }
-.topo h1 .emo svg { width: 28px; height: 28px; }
-.rapidos .emo svg, .como-fechar .emo svg, .link .emo svg, .secao-titulo .emo svg, .previa .rotulo .emo svg, .barra-mobile .emo svg, .menu-pe .emo svg { width: 18px; height: 18px; }
+.atalho .emo { width: 40px; height: 40px; border-radius: 11px; background: var(--rosa-claro); margin-bottom: 4px; }
+.atalho .emo svg { width: 20px; height: 20px; }
+
+.rapidos .emo svg { width: 15px; height: 15px; }
+.como-fechar .emo svg, .link .emo svg, .secao-titulo .emo svg, .previa .rotulo .emo svg, .barra-mobile .emo svg, .menu-pe .emo svg { width: 18px; height: 18px; }
 .como-fechar b, .secao-titulo, .menu-pe .link, .barra-mobile a { display: inline-flex; align-items: center; gap: 8px; }
 .como-fechar .link { display: inline-flex; align-items: center; gap: 6px; }
 .folha button .emo svg, .folha a .emo svg { width: 22px; height: 22px; }
@@ -238,3 +233,34 @@ body { font-size: 16px; font-weight: 500; color: #222; letter-spacing: 0; }
 .email-folha h4 { text-transform: none; }
 .email-btn { border-radius: 6px; }
 @media (max-width: 860px) { .email-folha { --px: 14px; --py: 18px; } }
+.auto-explica { background: var(--rosa-claro); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.5; margin-bottom: 12px; }
+.auto-quem { display: block; font-size: 12.5px; color: #333; margin-top: 4px; }
+.auto-quem b { color: var(--rosa-escuro); font-weight: 800; }
+
+/* ---------- prévia do celular com proporção de celular de verdade ---------- */
+@media (min-width: 1181px) { .com-previa { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; } }
+.celular { width: 270px; border-width: 9px; border-radius: 40px; }
+.celular .notch { height: 20px; width: 40%; }
+.celular .tela { aspect-ratio: 9 / 17.5; min-height: 0; overflow: auto; padding: 10px 12px 16px; scrollbar-width: none; }
+.celular .tela::-webkit-scrollbar { display: none; }
+.celular .site-topo { padding: 2px 0 10px; margin-bottom: 10px; }
+.celular .site-topo img { width: 88px; }
+.site-produto { display: grid; gap: 4px; margin-bottom: 12px; text-transform: lowercase; }
+.site-produto .ft { width: 100%; aspect-ratio: 3 / 4; border-radius: 6px; background: #f2f2f2; overflow: hidden; }
+.site-produto .ft img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.site-produto b { font-size: 12px; font-weight: 500; letter-spacing: .02em; color: #2b2b2b; line-height: 1.35; }
+.site-produto .preco { font-size: 12px; font-weight: 700; color: #111; }
+.site-produto .preco s { color: #999; font-weight: 400; margin-right: 4px; }
+.previa .ao-vivo-btn { margin: 12px auto 0; display: flex; width: 100%; justify-content: center; }
+
+/* site ao vivo */
+.ponto { width: 8px; height: 8px; border-radius: 50%; background: #e0245e; display: inline-block; flex: none; animation: pisca 1.4s ease-in-out infinite; }
+@keyframes pisca { 50% { opacity: .25; } }
+.rapidos .ao-vivo { border-color: var(--rosa); }
+.aovivo-aviso { position: fixed; right: 18px; bottom: 18px; background: #111; color: #fff; border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; z-index: 66; opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .3s; pointer-events: none; }
+.aovivo-aviso.on { opacity: 1; transform: none; }
+@media (max-width: 860px) { .aovivo-aviso { right: 50%; transform: translate(50%, 10px); bottom: calc(80px + env(safe-area-inset-bottom)); } .aovivo-aviso.on { transform: translate(50%, 0); } }
+.janela-previa .celular { width: 250px; margin: 0 auto; }
+.link.ver-previa, .chave { white-space: nowrap; }
+.cartao .acoes .dir { flex-wrap: wrap; row-gap: 6px; }
+.site-produto .preco { text-transform: none; }
