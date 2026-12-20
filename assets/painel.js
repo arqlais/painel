@@ -815,7 +815,8 @@
     var lista = S.vd.slice().sort(function (a, b) { return (Number(a.ordem) || 99) - (Number(b.ordem) || 99); });
     el.innerHTML = topo('vídeos', 'o carrossel de vídeos da home. mude a ordem com as setas.', '<button class="btn" type="button" data-novo>' + IC.mais.replace('<svg', '<svg width="14" height="14"') + 'novo vídeo</button>') +
       '<div class="com-mapa"><div>' + (lista.length ? '<div class="videos">' + lista.map(function (v, i) {
-        var midia = v.video ? '<video src="' + esc(v.video) + '"' + (v.capa ? ' poster="' + esc(v.capa) + '"' : '') + ' muted loop playsinline preload="metadata"></video>' : (v.capa ? '<img src="' + esc(v.capa) + '" alt="" loading="lazy">' : '');
+        var midia = v.video ? '<video src="' + esc(v.video) + '"' + (v.capa ? ' poster="' + esc(v.capa) + '"' : '') + ' muted loop playsinline preload="metadata"></video>' : (v.capa ? (/\.webp$/i.test(v.capa) ? '<img src="' + esc(v.capa.replace(/\.webp$/i, '.jpg')) + '" data-anim="' + esc(v.capa) + '" data-parado="' + esc(v.capa.replace(/\.webp$/i, '.jpg')) + '" alt="" loading="lazy" onerror="if(this.dataset.anim&&this.src.indexOf(this.dataset.anim)<0){this.src=this.dataset.anim}">' : '<img src="' + esc(v.capa) + '" alt="" loading="lazy">') : '');
+        if (v.video || /\.webp$/i.test(v.capa || '')) midia += '<button type="button" class="play" aria-label="tocar o vídeo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>';
         return '<div class="video' + (v.ativo === 'não' ? ' desligado' : '') + '" data-id="' + esc(v.id) + '"><div class="video-midia">' + midia + '<span class="ordem">' + (i + 1) + '</span></div>' +
           '<div class="video-info"><b>' + esc(v.titulo || 'sem título') + '</b>' + (v.link ? '<a href="' + esc(v.link) + '" target="_blank" rel="noopener">' + esc(nomePeca(v.link)) + '</a>' : '') +
           '<label class="chave"><input type="checkbox" data-ativo' + (v.ativo !== 'não' ? ' checked' : '') + '> no site</label>' +
@@ -823,7 +824,22 @@
           '<button class="icone" data-acao="editar" title="editar" aria-label="editar">' + IC.editar + '</button><button class="icone" data-acao="excluir" title="excluir" aria-label="excluir">' + IC.lixo + '</button></div></div></div>';
       }).join('') + '</div>' : '<div class="vazio"><b>nenhum vídeo no painel ainda</b>enquanto não tiver vídeo aqui, o site continua mostrando os vídeos atuais.</div>') + '</div>' + mapaAside('lolita_reels', 'Os vídeos aparecem nesta ordem no carrossel. Em cinza: o resto da página, que é da Nuvemshop.') + '</div>'; rolarMapa(el);
     $('[data-novo]', el).addEventListener('click', function () { editarVideo({ ativo: 'sim', cta: 'ver a peça' }); });
-    $$('.video video', el).forEach(function (v) { v.parentNode.addEventListener('mouseenter', function () { v.play().catch(function () {}); }); v.parentNode.addEventListener('mouseleave', function () { v.pause(); }); });
+    var tocar = function (box, sim) {
+      var v = $('video', box), im = $('img[data-anim]', box);
+      box.classList.toggle('tocando', sim);
+      if (v) { if (sim) v.play().catch(function () {}); else v.pause(); }
+      if (im) im.src = sim ? im.dataset.anim : im.dataset.parado;
+    };
+    $$('.video-midia', el).forEach(function (box) {
+      if (!$('.play', box)) return;
+      box.addEventListener('mouseenter', function () { if (matchMedia('(hover: hover)').matches) tocar(box, true); });
+      box.addEventListener('mouseleave', function () { if (matchMedia('(hover: hover)').matches) tocar(box, false); });
+      $('.play', box).addEventListener('click', function (e) {
+        e.stopPropagation(); var liga = !box.classList.contains('tocando');
+        $$('.video-midia.tocando', el).forEach(function (o) { if (o !== box) tocar(o, false); });
+        tocar(box, liga);
+      });
+    });
     $$('.video[data-id]', el).forEach(function (card) {
       var o = S.vd.filter(function (x) { return x.id === card.dataset.id; })[0];
       $('[data-ativo]', card).addEventListener('change', function (e) { salvar('videos', { id: o.id, ativo: e.target.checked ? 'sim' : 'não' }, e.target.checked ? 'vídeo no site' : 'vídeo escondido'); });
@@ -1077,7 +1093,7 @@
   function miolo(id) {
     if (id === 'lolita_reels') {
       var vs = S.vd.filter(function (v) { return v.ativo !== 'não'; }).sort(function (a, b) { return (Number(a.ordem) || 99) - (Number(b.ordem) || 99); }).slice(0, 4);
-      return '<div class="mapa-fotos">' + (vs.length ? vs.map(function (v) { return '<i>' + (v.capa ? '<img src="' + esc(v.capa) + '" alt="">' : '') + '</i>'; }).join('') : '<i></i><i></i><i></i>') + '</div>';
+      return '<div class="mapa-fotos">' + (vs.length ? vs.map(function (v) { return '<i>' + (v.capa ? '<img src="' + esc(String(v.capa).replace(/\.webp$/i, '.jpg')) + '" alt="">' : '') + '</i>'; }).join('') : '<i></i><i></i><i></i>') + '</div>';
     }
     if (id === 'lolita_look_1') {
       var cs = ((S.look && S.look.celulas) || []).slice(0, 2);

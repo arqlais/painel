@@ -385,3 +385,8 @@ body { background: #f3f3f5; color: #1a1a1a; }
   .rel-ir { display: none; }
   .rel-num b { font-size: 15px; }
 }
+.video-midia { position: relative; }
+.video-midia .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: #111; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.18); transition: opacity .2s; }
+.video-midia .play svg { margin-left: 3px; }
+.video-midia.tocando .play { opacity: 0; }
+@media (hover: none) { .video-midia.tocando .play { opacity: .55; } }

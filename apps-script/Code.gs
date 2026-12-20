@@ -100,6 +100,7 @@ function doGet(e) {
   e = e || { parameter: {} };
   if (e.parameter.code) return nsRetorno_(e);
   if (e.parameter.sair) return sairDaLista_(e);
+  if (e.parameter.aprovar) return paginaAprovar_(e.parameter.aprovar, e.parameter.s);
   if (e.parameter.ab) { marcarEnvio_(e.parameter.ab, 'abriu'); return ContentService.createTextOutput(''); }
   return json_({ ok: true, painel: 'lolita' });
 }
@@ -178,7 +179,8 @@ function enviarAvaliacao_(b) {
   adicionar_('avaliacoes', { id: id, status: 'pendente', data: new Date(), nome: nome, email: email, nota: nota, texto: texto,
     produto_nome: limpa_(b.produto_nome, 160), produto_link: linkLoja_(b.produto_link), tamanho: limpa_(b.tamanho, 20), foto: '', home: 'sim', foto_pendente: fotoPend,
     caimento: ['pequeno', 'perfeito', 'grande'].indexOf(b.caimento) > -1 ? b.caimento : '', verificada: ped ? 'sim' : 'não', pedido: ped ? ped.numero : '' });
-  avisar_('avaliação nova pra aprovar', nome + ' deu nota ' + nota + ' para ' + (b.produto_nome || 'uma peça') + ':\n\n"' + texto + '"' + (fotoPend ? '\n\n(veio com ' + fotos.length + (fotos.length > 1 ? ' fotos)' : ' foto)') : '') + (ped ? '\n\ncompra verificada: pedido #' + ped.numero : ''));
+  avisarAvaliacao_({ id: id, nome: nome, nota: nota, texto: texto, peca: b.produto_nome, link: linkLoja_(b.produto_link), fotos: fotos.length, pedido: ped ? ped.numero : '', tamanho: limpa_(b.tamanho, 20) });
+  if (false) avisar_('avaliação nova pra aprovar', nome + ' deu nota ' + nota + ' para ' + (b.produto_nome || 'uma peça') + ':\n\n"' + texto + '"' + (fotoPend ? '\n\n(veio com ' + fotos.length + (fotos.length > 1 ? ' fotos)' : ' foto)') : '') + (ped ? '\n\ncompra verificada: pedido #' + ped.numero : ''));
   return { ok: true };
 }
 
@@ -1464,4 +1466,57 @@ function relatorioLista_(tipo) {
     }).sort(function (a, b) { return (b.valor - a.valor) || ((b.clicou ? 1 : 0) - (a.clicou ? 1 : 0)) || ((b.abriu ? 1 : 0) - (a.abriu ? 1 : 0)) || String(b.data).localeCompare(String(a.data)); });
   }
   return { ok: true, tipo: tipo, lista: r.slice(0, 500) };
+}
+
+
+/* ------------------------------------------------------------ aviso para a dona: avaliação nova com botão "aprovar" */
+function paraQuemAvisar_() {
+  var l = String(PropertiesService.getScriptProperties().getProperty('EMAILS') || '').toLowerCase().split(/[,;\s]+/).concat(donos_());
+  return l.filter(function (x, i) { return x && /@/.test(x) && l.indexOf(x) === i; });
+}
+function linkAprovar_(id) {
+  var api = PropertiesService.getScriptProperties().getProperty('API') || ScriptApp.getService().getUrl();
+  return api + '?aprovar=' + encodeURIComponent(id) + '&s=' + assinatura_('aprovar|' + id);
+}
+function avisarAvaliacao_(a) {
+  var para = paraQuemAvisar_(); if (!para.length) return;
+  var est = '★★★★★'.slice(0, a.nota) + '<span style="color:#e6e6e6">' + '★★★★★'.slice(a.nota) + '</span>';
+  var painel = 'https://' + (dominio_() || 'painel.storelolita.com.br');
+  var info = [];
+  if (a.pedido) info.push('✓ Compra verificada · pedido #' + a.pedido);
+  if (a.tamanho) info.push('Tamanho: ' + a.tamanho);
+  if (a.fotos) info.push('Veio com ' + a.fotos + (a.fotos > 1 ? ' fotos' : ' foto') + ' (veja no painel)');
+  var btn = function (txt, url, cheio) { return '<a href="' + url + '" style="display:inline-block;margin:4px;padding:13px 26px;border-radius:999px;font:700 14px Arial,sans-serif;text-decoration:none;' + (cheio ? 'background:#f49ec3;color:#111' : 'border:1px solid #ddd;color:#333') + '">' + txt + '</a>'; };
+  var html = '<div style="background:#f5f5f6;padding:24px 12px;font-family:Arial,sans-serif"><div style="max-width:520px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden">' +
+    '<div style="height:5px;background:#f49ec3"></div><div style="padding:26px 26px 22px">' +
+    '<p style="margin:0 0 4px;font-size:12px;letter-spacing:.12em;color:#c23f78;font-weight:700">AVALIAÇÃO NOVA PARA APROVAR</p>' +
+    '<h1 style="margin:0 0 14px;font-size:20px;color:#111">' + esc_(a.nome) + ' avaliou ' + (a.peca ? esc_(a.peca) : 'a loja') + '</h1>' +
+    '<p style="margin:0 0 8px;font-size:22px;color:#f49ec3;letter-spacing:2px">' + est + '</p>' +
+    '<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#222;background:#fafafa;border-radius:10px;padding:14px 16px">“' + esc_(a.texto) + '”</p>' +
+    (info.length ? '<p style="margin:0 0 18px;font-size:13px;color:#666;line-height:1.6">' + info.join('<br>') + '</p>' : '') +
+    '<div style="text-align:center">' + btn('Aprovar e mostrar no site', linkAprovar_(a.id), true) + btn('Abrir o painel', painel, false) + '</div>' +
+    (a.link ? '<p style="margin:16px 0 0;text-align:center;font-size:12px"><a href="' + a.link + '" style="color:#888">Ver a peça no site</a></p>' : '') +
+    '</div></div><p style="text-align:center;font-size:11px;color:#999;margin:14px 0 0">Aviso do Painel Lolita · só você recebe</p></div>';
+  try { MailApp.sendEmail({ to: para.join(','), subject: '⭐ Avaliação nova de ' + a.nome + ' · ' + a.nota + ' estrelas', htmlBody: html, body: a.nome + ' deu nota ' + a.nota + ': "' + a.texto + '"\n\nAprovar: ' + linkAprovar_(a.id), name: 'Painel Lolita' }); } catch (e) {}
+}
+function esc_(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/* o link abre uma página com o botão: aprovar só acontece no clique (programas de e-mail que "abrem" links sozinhos não aprovam nada) */
+function paginaAprovar_(id, sig) {
+  if (!id || sig !== assinatura_('aprovar|' + id)) return pagina_('Link inválido', 'Abra o painel para aprovar.');
+  var o = ler_('avaliacoes').filter(function (x) { return x.id === id; })[0];
+  if (!o) return pagina_('Não achei esta avaliação', 'Ela pode ter sido excluída no painel.');
+  if (o.status === 'aprovada') return pagina_('Já está no site', 'Esta avaliação já foi aprovada.');
+  var t = HtmlService.createTemplate('<div style="font-family:Arial,sans-serif;text-align:center;padding:48px 20px;max-width:460px;margin:0 auto">' +
+    '<h2 style="font-weight:700;margin:0 0 8px">Aprovar a avaliação de <?= nome ?>?</h2><p style="color:#f49ec3;font-size:22px;margin:0 0 8px"><?= est ?></p>' +
+    '<p style="color:#333;line-height:1.5;background:#fafafa;border-radius:10px;padding:14px">“<?= texto ?>”</p>' +
+    '<button id="b" style="margin-top:14px;padding:14px 30px;border:0;border-radius:999px;background:#f49ec3;font:700 15px Arial;cursor:pointer">Aprovar e mostrar no site</button>' +
+    '<p id="m" style="color:#666;margin-top:16px"></p></div>' +
+    '<script>document.getElementById("b").onclick=function(){var b=this;b.disabled=true;b.textContent="Aprovando…";google.script.run.withSuccessHandler(function(r){b.style.display="none";document.getElementById("m").textContent=r;}).withFailureHandler(function(){b.disabled=false;b.textContent="Tentar de novo";}).aprovarPeloEmail(<?= id ?>,<?= sig ?>);};</script>');
+  t.nome = o.nome; t.texto = o.texto; t.est = '★★★★★'.slice(0, Number(o.nota) || 5); t.id = id; t.sig = sig;
+  return t.evaluate().setTitle('Aprovar avaliação · Painel Lolita').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+function aprovarPeloEmail(id, sig) {
+  if (!id || sig !== assinatura_('aprovar|' + id)) throw new Error('link inválido');
+  salvar_('avaliacoes', { id: id, status: 'aprovada' });
+  return 'Pronto! A avaliação já está no site (aparece em alguns segundos).';
 }
