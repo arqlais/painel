@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lolita Store</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font-family: Montserrat, Arial, sans-serif; color: #111; }
+  main { height: 100%; display: grid; place-items: center; text-align: center; }
+  img { width: 140px; display: block; margin: 0 auto 14px; }
+  p { font-size: 14px; color: #666; margin: 0; }
+  a { color: #e25a95; }
+</style>
+</head>
+<body>
+<main><div><img src="assets/logo.png" alt="Lolita Store"><p id="msg">abrindo a loja…</p></div></main>
+<script>
+  /* links dos e-mails passam por aqui: conta o clique no painel e segue para a loja */
+  (function () {
+    var API = 'https://script.google.com/macros/s/AKfycbwtqbjB00cR1lkIpJ_5i_8gSgsqJ4Pja27OSvCUbwy-rIf-jHV-qSLA0bi3Tgfyy-E8pA/exec';
+    var q = new URLSearchParams(location.search), u = q.get('u') || '', e = q.get('e') || '', s = q.get('s') || '';
+    var ok = false;
+    try {
+      var h = new URL(u);
+      ok = /^https?:$/.test(h.protocol) && /(^|\.)(storelolita\.com\.br|lojavirtualnuvem\.com\.br|mitiendanube\.com|nuvemshop\.com\.br|wa\.me|whatsapp\.com|instagram\.com)$/.test(h.hostname);
+    } catch (x) {}
+    if (e && s) {
+      var corpo = JSON.stringify({ acao: 'clique', e: e, u: u, s: s });
+      try { if (!navigator.sendBeacon || !navigator.sendBeacon(API, corpo)) fetch(API, { method: 'POST', body: corpo, mode: 'no-cors', keepalive: true }); } catch (x) {}
+    }
+    if (ok) setTimeout(function () { location.replace(u); }, 150);
+    else document.getElementById('msg').innerHTML = '<a href="https://storelolita.com.br/">ir para a lolita store</a>';
+  })();
+</script>
+</body>
+</html>

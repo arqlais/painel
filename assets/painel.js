@@ -223,6 +223,12 @@
           }
           if (acao === 'responderEmail') return ok({ ok: true });
           if (acao === 'produtosEmail') { var qq = String(b.q || '').toLowerCase(); return ok({ ok: true, ligada: true, lista: [{ id: 1, nome: "Vestido Aurora Tricot", foto: "videos/ursinho-rosa.jpg", preco: 129.9, precoDe: 159.9, precoTexto: "R$ 129,90", link: LOJA + "/" }, { id: 2, nome: "Body Canelado", foto: "", preco: 79.9, precoTexto: "R$ 79,90", link: LOJA + "/" }, { id: 3, nome: "Cropped Linho", foto: "", preco: 89.9, precoTexto: "R$ 89,90", link: LOJA + "/" }].filter(function (p) { return p.nome.toLowerCase().indexOf(qq) > -1; }) }); }
+          if (acao === 'relatorio') return ok({ ok: true, total: { enviados: 412, abriram: 186, clicaram: 54, compraram: 11, valor: 1489.6 }, clientes: { recebem: 268, abrem: 151, naoAbrem: 37 },
+            lista: [{ tipo: 'carrinho1', nome: 'Sacola abandonada · 1º lembrete', enviados: 48, abriram: 31, clicaram: 19, compraram: 6, valor: 812.4 }, { tipo: 'camp:c1', nome: 'Chegou coleção nova', campanha: true, data: '2026-12-12', enviados: 260, abriram: 112, clicaram: 27, compraram: 4, valor: 519.6 },
+              { tipo: 'volta', nome: 'Sentimos sua falta', enviados: 64, abriram: 21, clicaram: 5, compraram: 1, valor: 157.6 }, { tipo: 'boasvindas', nome: 'Boas-vindas', enviados: 40, abriram: 22, clicaram: 3, compraram: 0, valor: 0 }] });
+          if (acao === 'relatorioLista') return ok({ ok: true, tipo: b.tipo, lista: b.tipo === 'naoAbrem' ? [{ email: 'bia@exemplo.com', nome: 'Bia', recebeu: 5, abriu: 0, ultimo: '2026-12-15' }, { email: 'carla@exemplo.com', nome: 'Carla', recebeu: 3, abriu: 0, ultimo: '2026-12-10' }] :
+            [{ email: 'ana@exemplo.com', nome: 'Ana', data: '2026-12-18T14:00:00Z', abriu: '2026-12-18T15:00:00Z', clicou: '2026-12-18T15:01:00Z', link: LOJA + '/produtos/vestido-aurora/', comprou: '2026-12-18T16:00:00Z', valor: 129.9, pedido: 1520 },
+              { email: 'sofia@exemplo.com', nome: 'Sofia', data: '2026-12-18T14:00:00Z', abriu: '2026-12-18T20:00:00Z', clicou: '2026-12-18T20:02:00Z', link: LOJA + '/', comprou: '', valor: 0 }, { email: 'erica@exemplo.com', nome: 'Erica', data: '2026-12-17T10:00:00Z', abriu: '2026-12-17T12:00:00Z', clicou: '', comprou: '', valor: 0 }, { email: 'lu@exemplo.com', nome: 'Lu', data: '2026-12-17T10:00:00Z', abriu: '', clicou: '', comprou: '', valor: 0 }] });
           if (acao === 'marca') return ok({ ok: true, marca: DB.marca || { faixa: '', logo: '', cor: '#f49ec3', rodape: 'Lolita Store · Moda feminina', instagram: '', whatsapp: '', site: LOJA } });
           if (acao === 'salvarMarca') { DB.marca = b.marca; return ok({ ok: true, marca: DB.marca }); }
           ok({ ok: true });
@@ -1243,11 +1249,54 @@
       '<div class="numero"><b>' + (R.carrinhos || 0) + '</b><span>lembretes de carrinho</span></div>' +
       '<div class="numero"><b>' + (R.avaliaram || 0) + '<small>/' + (R.pedidosAval || 0) + '</small></b><span>avaliaram pelo e-mail</span></div>' +
       '<div class="numero"><b>' + (r.assinantes || 0) + '</b><span>clientes que aceitam novidades</span></div></div>' +
-      '<div class="seg" role="tablist"><button type="button" data-sub="auto" class="' + (EM.sub === 'auto' ? 'ativo' : '') + '">Automáticos</button><button type="button" data-sub="camp" class="' + (EM.sub === 'camp' ? 'ativo' : '') + '">Enviar agora</button><button type="button" data-sub="marca" class="' + (EM.sub === 'marca' ? 'ativo' : '') + '">topo e rodapé</button></div>' +
+      '<div class="seg" role="tablist"><button type="button" data-sub="auto" class="' + (EM.sub === 'auto' ? 'ativo' : '') + '">Automáticos</button><button type="button" data-sub="camp" class="' + (EM.sub === 'camp' ? 'ativo' : '') + '">Enviar agora</button><button type="button" data-sub="marca" class="' + (EM.sub === 'marca' ? 'ativo' : '') + '">Topo e rodapé</button><button type="button" data-sub="rel" class="' + (EM.sub === 'rel' ? 'ativo' : '') + '">Relatório</button></div>' +
       '<div class="em-corpo"></div>';
     $$('[data-sub]', el).forEach(function (b) { b.addEventListener('click', function () { EM.sub = b.dataset.sub; montaEmails(el); }); });
     var corpo = $('.em-corpo', el);
-    if (EM.sub === 'auto') montaAutos(corpo, A, el); else if (EM.sub === 'marca') montaMarca(corpo, el); else montaCampanha(corpo, r, el);
+    if (EM.sub === 'auto') montaAutos(corpo, A, el); else if (EM.sub === 'marca') montaMarca(corpo, el); else if (EM.sub === 'rel') montaRelatorio(corpo); else montaCampanha(corpo, r, el);
+  }
+  /* relatório: quem recebeu, abriu, clicou e comprou (últimos 90 dias) */
+  var reais = function (v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var pct = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+  function montaRelatorio(corpo) {
+    corpo.innerHTML = '<p class="carregando">Carregando…</p>';
+    api('relatorio', {}).then(function (r) {
+      var T = r.total, C = r.clientes;
+      var barra = function (v, cor) { return '<span class="rel-barra"><i style="width:' + Math.min(100, v) + '%;background:' + cor + '"></i></span>'; };
+      corpo.innerHTML = '<p class="sub">Últimos 90 dias. A venda conta para o e-mail quando a cliente clicou e comprou em até 7 dias (ou abriu e comprou em até 3 dias).</p>' +
+        '<div class="rel-funil">' +
+          '<div><b>' + T.enviados + '</b><span>Receberam</span></div>' +
+          '<div><b>' + pct(T.abriram, T.enviados) + '%</b><span>Abriram<small>' + T.abriram + ' clientes</small></span></div>' +
+          '<div><b>' + pct(T.clicaram, T.enviados) + '%</b><span>Clicaram<small>' + T.clicaram + ' clientes</small></span></div>' +
+          '<div><b>' + T.compraram + '</b><span>Compraram</span></div>' +
+          '<div class="rel-valor"><b>' + reais(T.valor) + '</b><span>Vendido pelos e-mails</span></div></div>' +
+        '<div class="rel-clientes"><span><b>' + C.recebem + '</b> clientes recebem</span><span><b>' + C.abrem + '</b> abrem</span>' +
+          '<button type="button" class="rel-nao" data-rel="naoAbrem"><b>' + C.naoAbrem + '</b> não abrem nada <em>Ver quem ›</em></button></div>' +
+        (r.lista.length ? '<p class="secao-titulo">Cada e-mail</p><div class="rel-lista">' + r.lista.map(function (x) {
+          return '<button type="button" class="rel-item" data-rel="' + esc(x.tipo) + '" data-nome="' + esc(x.nome) + '"><span class="rel-nome"><b>' + esc(x.nome) + '</b><small>' + (x.campanha ? 'Campanha' + (x.data ? ' · ' + data(x.data) : '') : 'Automático') + ' · ' + x.enviados + ' enviados</small></span>' +
+            '<span class="rel-num"><small>Abriram</small><b>' + pct(x.abriram, x.enviados) + '%</b>' + barra(pct(x.abriram, x.enviados), '#f49ec3') + '</span>' +
+            '<span class="rel-num"><small>Clicaram</small><b>' + pct(x.clicaram, x.enviados) + '%</b>' + barra(pct(x.clicaram, x.enviados) * 2, '#e25a95') + '</span>' +
+            '<span class="rel-num"><small>Compraram</small><b>' + x.compraram + '</b></span>' +
+            '<span class="rel-num rel-din"><small>Vendeu</small><b>' + reais(x.valor) + '</b></span><span class="rel-ir">›</span></button>';
+        }).join('') + '</div>' : '<div class="vazio"><b>Ainda não tem números</b>Assim que os e-mails começarem a sair, aparece aqui quem abriu, clicou e comprou.</div>');
+      $$('[data-rel]', corpo).forEach(function (b) { b.addEventListener('click', function () { verQuem(b.dataset.rel, b.dataset.nome || 'Clientes que não abrem os e-mails'); }); });
+    }).catch(function (er) { corpo.innerHTML = '<p class="aviso">' + esc(er.message) + '</p>'; });
+  }
+  function verQuem(tipo, titulo) {
+    janela('<h2>' + esc(titulo) + '</h2><div class="rel-quem sem-cap"><p class="carregando">Carregando…</p></div><div class="rodape"><button type="button" class="btn rosa" data-fechar>Fechar</button></div>', function (f) {
+      api('relatorioLista', { tipo: tipo }).then(function (r) {
+        var cx = $('.rel-quem', f);
+        if (!r.lista.length) { cx.innerHTML = '<p class="sub">Ninguém por aqui ainda.</p>'; return; }
+        var sim = function (v, txt) { return '<span class="rel-tag' + (v ? ' on' : '') + '">' + (v ? '✓ ' : '') + txt + '</span>'; };
+        cx.innerHTML = (tipo === 'naoAbrem' ? '<p class="sub">Receberam 3 e-mails ou mais e não abriram nenhum. Pode ser que o e-mail esteja caindo no spam delas, ou que não usem mais esse endereço.</p>' : '') +
+          '<ul>' + r.lista.map(function (c) {
+            var nome = c.nome ? esc(c.nome.charAt(0).toUpperCase() + c.nome.slice(1)) : '';
+            return '<li><span class="rel-quem-nome"><b>' + (nome || esc(c.email)) + '</b>' + (nome ? '<small>' + esc(c.email) + '</small>' : '') + '</span>' +
+              (tipo === 'naoAbrem' ? '<span class="rel-tags"><span class="rel-tag">' + c.recebeu + ' recebidos</span><span class="rel-tag">Último: ' + data(c.ultimo) + '</span></span>' :
+                '<span class="rel-tags">' + sim(c.abriu, 'Abriu') + sim(c.clicou, 'Clicou') + (c.comprou ? '<span class="rel-tag venda">Comprou · ' + reais(c.valor) + (c.pedido ? ' · #' + esc(c.pedido) : '') + '</span>' : sim(false, 'Não comprou')) + '</span>') + '</li>';
+          }).join('') + '</ul>';
+      }).catch(function (er) { $('.rel-quem', f).innerHTML = '<p class="aviso">' + esc(er.message) + '</p>'; });
+    });
   }
   function montaAutos(corpo, A, el) {
     var P = (S.em && S.em.publico) || null;

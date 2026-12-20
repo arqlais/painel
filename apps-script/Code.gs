@@ -19,7 +19,8 @@ var ABAS = {
   campanhas: ['id', 'data', 'assunto', 'dados', 'total', 'enviados'],
   descadastros: ['email', 'data'],
   carrinhos: ['id', 'email', 'nome', 'link', 'produtos', 'total', 'criado', 'envio1', 'envio2', 'status', 'envio3'],
-  clientes: ['email', 'nome', 'ultima_compra', 'marketing', 'criado', 'boasvindas_em', 'volta_em', 'obrigada_em', 'recompra_em']
+  clientes: ['email', 'nome', 'ultima_compra', 'marketing', 'criado', 'boasvindas_em', 'volta_em', 'obrigada_em', 'recompra_em'],
+  envios: ['id', 'data', 'email', 'tipo', 'assunto', 'aberto_em', 'aberturas', 'clicou_em', 'cliques', 'link', 'comprou_em', 'valor', 'pedido', 'por']
 };
 var LOJA = 'https://storelolita.com.br';
 var MAX_PENDENTES_HORA = 40;
@@ -99,6 +100,7 @@ function doGet(e) {
   e = e || { parameter: {} };
   if (e.parameter.code) return nsRetorno_(e);
   if (e.parameter.sair) return sairDaLista_(e);
+  if (e.parameter.ab) { marcarEnvio_(e.parameter.ab, 'abriu'); return ContentService.createTextOutput(''); }
   return json_({ ok: true, painel: 'lolita' });
 }
 
@@ -108,6 +110,7 @@ function doPost(e) {
   try {
     var acao = body.acao;
     if (acao === 'enviarAvaliacao') return json_(enviarAvaliacao_(body));
+    if (acao === 'clique') { if (body.s === assinatura_(String(body.e) + '|' + String(body.u))) marcarEnvio_(body.e, 'clicou', body.u); return json_({ ok: true }); }
     if (acao === 'enviarPergunta') return json_(enviarPergunta_(body));
     if (acao === 'pedirCodigo') return json_(pedirCodigo_(body));
     if (acao === 'entrar') return json_(entrar_(body));
@@ -132,6 +135,8 @@ function doPost(e) {
     if (acao === 'produtosEmail') return json_(produtosBusca_(body.q));
     if (acao === 'peca') return json_(pecaPorLink_(body.link));
     if (acao === 'marca') return json_({ ok: true, marca: marca_() });
+    if (acao === 'relatorio') return json_(relatorio_());
+    if (acao === 'relatorioLista') return json_(relatorioLista_(body.tipo));
     if (acao === 'salvarMarca') return json_(salvarMarca_(body.marca || body.config || {}));
     if (acao === 'responderEmail') return json_(responderEmail_(body.id));
     if (acao === 'sair') { encerrarSessao_(body.sessao); return json_({ ok: true }); }
@@ -700,7 +705,7 @@ function pedirAvaliacoes_() {
     if (cota_() < 5) return;
     var itens = porPedido[k];
     var marca = new Date();
-    try { enviar_({ to: itens[0].email, subject: assunto_(cfg.assunto, itens[0].nome), htmlBody: emailAvaliacao_(cfg, itens), name: 'Lolita Store', replyTo: responderPara_() }); }
+    try { enviar_({ to: itens[0].email, subject: assunto_(cfg.assunto, itens[0].nome), htmlBody: emailAvaliacao_(cfg, itens), name: 'Lolita Store', replyTo: responderPara_(), tipo: 'avaliacao' }); }
     catch (e) { if (/quota|limit|cota/i.test(String(e))) return; marca = 'erro: e-mail inválido'; }
     itens.forEach(function (o) { sh.getRange(o._linha, col).setValue(marca); });
   });
@@ -1020,7 +1025,7 @@ function enviarFilaTravada_() {
     var l = linhas[i], c = camp[l[0]];
     if (c && !fora[String(l[1]).toLowerCase()]) {
       try {
-        enviar_({ to: l[1], subject: assunto_(c.assunto, l[2]), htmlBody: emailCampanha_(JSON.parse(c.dados), l[2], l[1]), name: 'Lolita Store', replyTo: responderPara_() });
+        enviar_({ to: l[1], subject: assunto_(c.assunto, l[2]), htmlBody: emailCampanha_(JSON.parse(c.dados), l[2], l[1]), name: 'Lolita Store', replyTo: responderPara_(), tipo: 'camp:' + l[0] });
         cont[l[0]] = (cont[l[0]] || 0) + 1;
       } catch (e) { if (/quota|limit|cota/i.test(String(e))) break; }
     }
@@ -1129,8 +1134,8 @@ function salvarAuto_(k, v) {
 function configEmails_() { var a = automacoes_().avaliacao; return { auto: a.on, dias: a.dias, assunto: a.assunto, texto: a.texto, titulo: a.titulo, botao: a.botao }; }
 
 function quotaOk_() { return cota_() > 15; }
-function mandar_(para, assunto, html) {
-  try { enviar_({ to: para, subject: assunto, htmlBody: html, name: 'Lolita Store', replyTo: responderPara_() }); return true; }
+function mandar_(para, assunto, html, tipo) {
+  try { enviar_({ to: para, subject: assunto, htmlBody: html, name: 'Lolita Store', replyTo: responderPara_(), tipo: tipo }); return true; }
   catch (e) { if (/quota|limit|cota/i.test(String(e))) throw e; return false; }
 }
 function emailCarrinho_(a, c) {
@@ -1170,17 +1175,18 @@ function salvarTabela_(t) {
 function buscarCompras_() {
   var p = PropertiesService.getScriptProperties();
   var desde = p.getProperty('NS_COMPRAS') || new Date(Date.now() - 365 * 864e5).toISOString();
-  var tc = tabela_('clientes'), tk = tabela_('carrinhos');
+  var tc = tabela_('clientes'), tk = tabela_('carrinhos'), te = envios_();
   var cli = tc.por('email'), iU = tc.col('ultima_compra'), kE = tk.col('email'), kS = tk.col('status'), kC = tk.col('criado'), k1 = tk.col('envio1'), k2 = tk.col('envio2'), k3 = tk.col('envio3');
   var maisNova = p.getProperty('NS_COMPRAS_NOVA') || desde, pag0 = +p.getProperty('NS_COMPRAS_PAG') || 1, parou = 0;
   for (var pag = pag0; pag <= pag0 + 39; pag++) {
     if (acabouTempo_()) { parou = pag; break; }
-    var l = ns_('orders?payment_status=paid&created_at_min=' + encodeURIComponent(desde) + '&per_page=50&page=' + pag + '&fields=id,contact_email,contact_name,created_at,status');
+    var l = ns_('orders?payment_status=paid&created_at_min=' + encodeURIComponent(desde) + '&per_page=50&page=' + pag + '&fields=id,number,contact_email,contact_name,created_at,status,total');
     if (!l || !l.length) break;
     l.forEach(function (o) {
       if (o.status === 'cancelled') return;
       var em = String(o.contact_email || '').toLowerCase(); if (!em) return;
       if (o.created_at > maisNova) maisNova = o.created_at;
+      venda_(te, em, o);
       var c = cli[em];
       if (c) { if (!c[iU] || o.created_at > String(c[iU])) tc.set(c, 'ultima_compra', o.created_at); }
       else cli[em] = tc.add({ email: em, nome: String(o.contact_name || '').split(' ')[0], ultima_compra: o.created_at, marketing: '', criado: o.created_at, boasvindas_em: 'cliente antiga', volta_em: '' });
@@ -1191,7 +1197,7 @@ function buscarCompras_() {
     });
     if (l.length < 50) break;
   }
-  salvarTabela_(tc); salvarTabela_(tk);
+  salvarTabela_(tc); salvarTabela_(tk); salvarTabela_(te.t);
   if (parou) { p.setProperty('NS_COMPRAS_PAG', String(parou)); p.setProperty('NS_COMPRAS_NOVA', maisNova); return; }
   p.setProperty('NS_COMPRAS', maisNova); p.deleteProperty('NS_COMPRAS_PAG'); p.deleteProperty('NS_COMPRAS_NOVA');
 }
@@ -1256,7 +1262,7 @@ function enviarAutomaticos_() {
     var mandou = k.envio1 || k.envio2 || k.envio3;
     var ainda = ns_('checkouts/' + k.id);
     if (!ainda || ainda.completed_at || (Array.isArray(ainda) && !ainda.length)) { shK.getRange(k._linha, cs).setValue(mandou ? 'voltou e comprou' : 'comprou sozinha'); return; }
-    var ok = mandar_(k.email, assunto_(A[etapa].assunto, k.nome), emailCarrinho_(A[etapa], k));
+    var ok = mandar_(k.email, assunto_(A[etapa].assunto, k.nome), emailCarrinho_(A[etapa], k), etapa);
     shK.getRange(k._linha, ABAS.carrinhos.indexOf(cols[etapa]) + 1).setValue(ok ? new Date() : 'erro');
     if (!ok) shK.getRange(k._linha, cs).setValue('e-mail inválido');
   });
@@ -1267,24 +1273,24 @@ function enviarAutomaticos_() {
     var compra = tempo(c.ultima_compra), dias = compra ? (agora - compra) / 864e5 : 0;
     /* obrigada: vai para toda cliente que pagou um pedido (até 3 dias depois), uma vez por compra */
     if (A.obrigada.on && compra && agora - compra >= A.obrigada.horas * 36e5 && agora - compra < 72 * 36e5 && !feito(c.obrigada_em, compra)) {
-      shC.getRange(c._linha, col('obrigada_em')).setValue(mandar_(c.email, assunto_(A.obrigada.assunto, c.nome), emailSimples_(A.obrigada, c.nome, c.email, '', pecas('obrigada'))) ? new Date().toISOString() : 'erro');
+      shC.getRange(c._linha, col('obrigada_em')).setValue(mandar_(c.email, assunto_(A.obrigada.assunto, c.nome), emailSimples_(A.obrigada, c.nome, c.email, '', pecas('obrigada')), 'obrigada') ? new Date().toISOString() : 'erro');
       return;
     }
     if (c.marketing !== 'sim') return;
     if (A.boasvindas.on && !c.boasvindas_em) {
-      shC.getRange(c._linha, col('boasvindas_em')).setValue(mandar_(c.email, assunto_(A.boasvindas.assunto, c.nome), emailSimples_(A.boasvindas, c.nome, c.email, '', pecas('boasvindas'))) ? new Date() : 'erro');
+      shC.getRange(c._linha, col('boasvindas_em')).setValue(mandar_(c.email, assunto_(A.boasvindas.assunto, c.nome), emailSimples_(A.boasvindas, c.nome, c.email, '', pecas('boasvindas')), 'boasvindas') ? new Date() : 'erro');
       return;
     }
     if (!compra) return;
     /* chegaram novidades: N dias depois da última compra (só nos 15 dias seguintes, para não mandar para quem comprou há muito tempo) */
     if (A.recompra.on && recompras < 25 && dias >= A.recompra.dias && dias < A.recompra.dias + 15 && !feito(c.recompra_em, compra)) {
       recompras++;
-      shC.getRange(c._linha, col('recompra_em')).setValue(mandar_(c.email, assunto_(A.recompra.assunto, c.nome), emailSimples_(A.recompra, c.nome, c.email, '', pecas('recompra'))) ? new Date().toISOString() : 'erro');
+      shC.getRange(c._linha, col('recompra_em')).setValue(mandar_(c.email, assunto_(A.recompra.assunto, c.nome), emailSimples_(A.recompra, c.nome, c.email, '', pecas('recompra')), 'recompra') ? new Date().toISOString() : 'erro');
       return;
     }
     if (A.volta.on && voltas < 25 && dias >= A.volta.dias && (!c.volta_em || String(c.volta_em) < String(c.ultima_compra))) {
       voltas++;
-      shC.getRange(c._linha, col('volta_em')).setValue(mandar_(c.email, assunto_(A.volta.assunto, c.nome), emailSimples_(A.volta, c.nome, c.email, '', pecas('volta'))) ? new Date().toISOString() : 'erro');
+      shC.getRange(c._linha, col('volta_em')).setValue(mandar_(c.email, assunto_(A.volta.assunto, c.nome), emailSimples_(A.volta, c.nome, c.email, '', pecas('volta')), 'volta') ? new Date().toISOString() : 'erro');
     }
   });
 }
@@ -1337,12 +1343,12 @@ function ligarAutomaticos() {
 }
 
 
-/* ------------------------------------------------------------ envio pelo domínio da loja (Resend, plano grátis: 100 por dia)
-   a chave fica só nas Propriedades do script (RESEND_KEY), colada pela dona. sem chave, sai pelo Gmail como antes. */
-var RESEND_LIMITE = 100;
+/* ------------------------------------------------------------ envio pelo domínio da loja (Brevo, plano grátis: 300 por dia)
+   a chave fica só nas Propriedades do script (BREVO_KEY), colada pela dona. sem chave, sai pelo Gmail como antes. */
+var RESEND_LIMITE = 300;
 function remetente_() {
   var p = PropertiesService.getScriptProperties();
-  return p.getProperty('RESEND_KEY') && p.getProperty('RESEND_DE') ? p.getProperty('RESEND_DE') : '';
+  return p.getProperty('BREVO_KEY') && p.getProperty('RESEND_DE') ? p.getProperty('RESEND_DE') : '';
 }
 function enviadosHoje_() {
   var p = PropertiesService.getScriptProperties(), hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
@@ -1355,16 +1361,19 @@ function contarEnvio_() {
 }
 function cota_() { return remetente_() ? Math.max(0, RESEND_LIMITE - enviadosHoje_()) : MailApp.getRemainingDailyQuota(); }
 function enviar_(o) {
+  if (o.tipo && o.htmlBody) o.htmlBody = rastrear_(o);
   var de = remetente_();
   if (de) {
-    var r = UrlFetchApp.fetch('https://api.resend.com/emails', {
+    var corpo = { sender: { name: o.name || 'Lolita Store', email: de }, to: [{ email: o.to }], subject: o.subject, htmlContent: o.htmlBody || ('<p>' + String(o.body || '').replace(/\n/g, '<br>') + '</p>'), headers: { 'X-Mailin-Track': '0' } };
+    if (o.replyTo) corpo.replyTo = { email: o.replyTo };
+    var r = UrlFetchApp.fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('RESEND_KEY') },
-      payload: JSON.stringify({ from: (o.name || 'Lolita Store') + ' <' + de + '>', to: [o.to], subject: o.subject, html: o.htmlBody, text: o.body || undefined, reply_to: o.replyTo || undefined })
+      headers: { 'api-key': PropertiesService.getScriptProperties().getProperty('BREVO_KEY'), accept: 'application/json' },
+      payload: JSON.stringify(corpo)
     });
     var c = r.getResponseCode();
     if (c >= 200 && c < 300) { contarEnvio_(); return; }
-    console.log('resend ' + c + ': ' + r.getContentText().slice(0, 200));
+    console.log('brevo ' + c + ': ' + r.getContentText().slice(0, 200));
     if (c === 429) throw new Error('limite do dia atingido');
   }
   MailApp.sendEmail(o);
@@ -1372,8 +1381,87 @@ function enviar_(o) {
 /* rodar no editor depois de colar a chave: liga o remetente e manda um teste para as donas */
 function ligarRemetente() {
   var p = PropertiesService.getScriptProperties();
-  if (!p.getProperty('RESEND_KEY')) throw new Error('cole a chave RESEND_KEY nas Propriedades do script primeiro');
+  if (!p.getProperty('BREVO_KEY')) throw new Error('cole a chave BREVO_KEY nas Propriedades do script primeiro');
   p.setProperty('RESEND_DE', 'contato@storelolita.com.br');
   donos_().forEach(function (em) { enviar_({ to: em, subject: 'Teste · e-mail saindo pelo site', htmlBody: '<p>Oi! Este e-mail saiu de <b>contato@storelolita.com.br</b>. Se chegou, está tudo certo.</p>', name: 'Lolita Store', replyTo: responderPara_() }); });
   console.log('remetente: ' + remetente_() + ' · enviados hoje: ' + enviadosHoje_());
+}
+
+
+/* ------------------------------------------------------------ relatório: quem recebeu, abriu, clicou e comprou */
+var PAINEL_URL = 'https://painel.storelolita.com.br';
+function rastrear_(o) {
+  var id = Utilities.getUuid().replace(/-/g, '').slice(0, 14);
+  var api = PropertiesService.getScriptProperties().getProperty('API') || ScriptApp.getService().getUrl();
+  var html = String(o.htmlBody).replace(/href="(https?:\/\/[^"]+)"/g, function (m, u) {
+    u = u.replace(/&amp;/g, '&');
+    if (u.indexOf('sair=') > -1 || u.indexOf('script.google.com') > -1) return m;
+    return 'href="' + PAINEL_URL + '/ir.html?e=' + id + '&u=' + encodeURIComponent(u) + '&s=' + assinatura_(id + '|' + u) + '"';
+  });
+  html += '<img src="' + api + '?ab=' + id + '" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;opacity:0">';
+  try { aba_('envios').appendRow([id, new Date().toISOString(), String(o.to).toLowerCase(), o.tipo, o.subject, '', 0, '', 0, '', '', '', '', '']); } catch (e) {}
+  return html;
+}
+function marcarEnvio_(id, oque, link) {
+  if (!/^[a-f0-9]{14}$/.test(String(id || ''))) return;
+  var sh = aba_('envios'), r = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 1).createTextFinder(String(id)).matchEntireCell(true).findNext();
+  if (!r) return;
+  var lin = r.getRow(), col = function (c) { return ABAS.envios.indexOf(c) + 1; }, agora = new Date().toISOString();
+  if (oque === 'abriu') {
+    if (!sh.getRange(lin, col('aberto_em')).getValue()) sh.getRange(lin, col('aberto_em')).setValue(agora);
+    sh.getRange(lin, col('aberturas')).setValue((Number(sh.getRange(lin, col('aberturas')).getValue()) || 0) + 1);
+  } else {
+    if (!sh.getRange(lin, col('aberto_em')).getValue()) sh.getRange(lin, col('aberto_em')).setValue(agora);
+    if (!sh.getRange(lin, col('clicou_em')).getValue()) { sh.getRange(lin, col('clicou_em')).setValue(agora); sh.getRange(lin, col('link')).setValue(String(link || '').slice(0, 300)); }
+    sh.getRange(lin, col('cliques')).setValue((Number(sh.getRange(lin, col('cliques')).getValue()) || 0) + 1);
+  }
+}
+function envios_() {
+  var t = tabela_('envios'), por = {}, iE = t.col('email');
+  t.vals.forEach(function (l) { var k = String(l[iE]).toLowerCase(); (por[k] = por[k] || []).push(l); });
+  return { t: t, por: por };
+}
+function venda_(te, em, o) {
+  var t = te.t, quando = new Date(o.created_at).getTime(), melhor = null, por = '';
+  (te.por[em] || []).forEach(function (l) {
+    if (l[t.col('comprou_em')] || String(l[t.col('tipo')]).indexOf('teste') === 0) return;
+    var cl = l[t.col('clicou_em')] ? new Date(l[t.col('clicou_em')]).getTime() : 0, ab = l[t.col('aberto_em')] ? new Date(l[t.col('aberto_em')]).getTime() : 0;
+    if (cl && cl <= quando && quando - cl <= 7 * 864e5) { if (!melhor || por !== 'clique' || cl > melhor.t) { melhor = { l: l, t: cl }; por = 'clique'; } }
+    else if (!melhor && ab && ab <= quando && quando - ab <= 3 * 864e5) { melhor = { l: l, t: ab }; por = 'abertura'; }
+  });
+  if (!melhor) return;
+  t.set(melhor.l, 'comprou_em', o.created_at); t.set(melhor.l, 'valor', Number(o.total) || 0); t.set(melhor.l, 'pedido', o.number || o.id); t.set(melhor.l, 'por', por);
+}
+var NOMES_TIPO = { carrinho1: 'Sacola abandonada · 1º lembrete', carrinho2: 'Sacola abandonada · 2º lembrete', carrinho3: 'Sacola abandonada · última chamada', obrigada: 'Obrigada pela compra', boasvindas: 'Boas-vindas', avaliacao: 'Pedir avaliação', recompra: 'Novidades para quem já comprou', volta: 'Sentimos sua falta' };
+function relatorio_() {
+  var desde = new Date(Date.now() - 90 * 864e5).toISOString(), g = {}, cli = {}, camp = {};
+  ler_('campanhas').forEach(function (c) { camp['camp:' + c.id] = c; });
+  ler_('envios').forEach(function (e) {
+    if (String(e.data) < desde || !e.tipo) return;
+    var k = String(e.tipo), x = g[k] = g[k] || { tipo: k, nome: camp[k] ? camp[k].assunto : (NOMES_TIPO[k] || k), campanha: !!camp[k], data: camp[k] ? camp[k].data : '', enviados: 0, abriram: 0, clicaram: 0, compraram: 0, valor: 0, ultimo: '' };
+    x.enviados++; if (e.aberto_em) x.abriram++; if (e.clicou_em) x.clicaram++; if (e.comprou_em) { x.compraram++; x.valor += Number(e.valor) || 0; }
+    if (String(e.data) > x.ultimo) x.ultimo = String(e.data);
+    var c = cli[String(e.email)] = cli[String(e.email)] || { r: 0, a: 0, ult: '' }; c.r++; if (e.aberto_em) c.a++; if (String(e.data) > c.ult) c.ult = String(e.data);
+  });
+  var lista = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.valor - a.valor || b.enviados - a.enviados; });
+  var tot = { enviados: 0, abriram: 0, clicaram: 0, compraram: 0, valor: 0 };
+  lista.forEach(function (x) { Object.keys(tot).forEach(function (k) { tot[k] += x[k]; }); });
+  var dormindo = Object.keys(cli).filter(function (em) { return cli[em].r >= 3 && !cli[em].a; }).length;
+  var abrem = Object.keys(cli).filter(function (em) { return cli[em].a > 0; }).length;
+  return { ok: true, total: tot, lista: lista, clientes: { recebem: Object.keys(cli).length, abrem: abrem, naoAbrem: dormindo } };
+}
+function relatorioLista_(tipo) {
+  var desde = new Date(Date.now() - 90 * 864e5).toISOString(), nomes = {}, r = [];
+  ler_('clientes').forEach(function (c) { nomes[String(c.email).toLowerCase()] = c.nome; });
+  var envios = ler_('envios').filter(function (e) { return String(e.data) >= desde; });
+  if (tipo === 'naoAbrem') {
+    var m = {};
+    envios.forEach(function (e) { var k = String(e.email); var x = m[k] = m[k] || { email: k, nome: nomes[k] || '', recebeu: 0, abriu: 0, ultimo: '' }; x.recebeu++; if (e.aberto_em) x.abriu++; if (String(e.data) > x.ultimo) x.ultimo = String(e.data); });
+    r = Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return x.recebeu >= 3 && !x.abriu; });
+  } else {
+    r = envios.filter(function (e) { return String(e.tipo) === String(tipo); }).map(function (e) {
+      return { email: e.email, nome: nomes[String(e.email).toLowerCase()] || '', data: e.data, abriu: e.aberto_em || '', clicou: e.clicou_em || '', link: e.link || '', comprou: e.comprou_em || '', valor: Number(e.valor) || 0, pedido: e.pedido || '' };
+    }).sort(function (a, b) { return (b.valor - a.valor) || ((b.clicou ? 1 : 0) - (a.clicou ? 1 : 0)) || ((b.abriu ? 1 : 0) - (a.abriu ? 1 : 0)) || String(b.data).localeCompare(String(a.data)); });
+  }
+  return { ok: true, tipo: tipo, lista: r.slice(0, 500) };
 }
