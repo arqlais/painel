@@ -1,5 +1,5 @@
 {
- "atualizado": "2026-12-20T22:13:51.104Z",
+ "atualizado": "2026-12-20T22:13:55.173Z",
  "repo": "arqlais/painel",
  "api": "https://script.google.com/macros/s/AKfycbwtqbjB00cR1lkIpJ_5i_8gSgsqJ4Pja27OSvCUbwy-rIf-jHV-qSLA0bi3Tgfyy-E8pA/exec",
  "avaliacoes": [
@@ -30,7 +30,7 @@
    "fotos": [],
    "caimento": "",
    "verificada": true,
-   "home": true,
+   "home": false,
    "data": "2026-12-19T21:10:48.038Z"
   },
   {
