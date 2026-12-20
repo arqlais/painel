@@ -1327,3 +1327,11 @@ function ondeEstou() {
     console.log('ip ' + d.ip + ' · rede ' + d.org + ' · país ' + d.country);
   }
 }
+
+/* rodar no editor: liga os 4 automáticos que começam desligados */
+function ligarAutomaticos() {
+  var A = automacoes_();
+  ['volta', 'recompra', 'obrigada', 'carrinho3'].forEach(function (k) { var v = A[k]; v.on = true; salvarAuto_(k, v); });
+  var B = automacoes_();
+  console.log(Object.keys(B).map(function (k) { return k + ': ' + (B[k].on ? 'ligado' : 'desligado'); }).join(' | '));
+}
