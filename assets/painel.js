@@ -138,7 +138,7 @@
   }
 
   /* ------------------------------------------------------------ site ao vivo: abre a loja ao lado e recarrega sozinho depois de cada mudança */
-  var PREVIA_TEMA = '15111285'; /* enquanto o tema novo não é publicado, mostra a prévia dele; depois de publicar, deixar vazio */
+  var PREVIA_TEMA = ''; /* enquanto o tema novo não é publicado, mostra a prévia dele; depois de publicar, deixar vazio */
   var MUDA_SITE = { salvar: 1, excluir: 1, ordenar: 1, salvarLook: 1, salvarSecoes: 1 };
   var aoVivo = { win: null, base: '' };
   function urlSite(link, extra) {
